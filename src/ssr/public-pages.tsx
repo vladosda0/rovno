@@ -8,7 +8,7 @@
 //
 // Everything imported from here must be safe to evaluate in Node: no
 // module-level window/document, no Supabase client, no i18n bootstrap.
-import type { ComponentType } from "react";
+import type { ComponentType, ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { StaticRouter } from "react-router-dom/server";
 import Offer from "@/pages/legal/Offer";
@@ -17,6 +17,12 @@ import Refund from "@/pages/legal/Refund";
 import Contacts from "@/pages/legal/Contacts";
 import { SiteLanding } from "@/components/site/SiteLanding";
 import type { SiteBlogPost } from "@/components/site/SiteSections";
+import { BlogShellView } from "@/components/blog/BlogShellView";
+import { BlogIndexView } from "@/pages/blog/BlogIndexView";
+import { BlogPostView } from "@/pages/blog/BlogPostView";
+import { BlogTagView } from "@/pages/blog/BlogTagView";
+import type { BlogPostWithAuthor } from "@/lib/blog/types";
+import { postsForTagSlug, relatedPosts, tagNamesForSlug } from "@/lib/blog/tagsConfig.mjs";
 import {
   publicRouteHead,
   publicRouteJsonLd,
@@ -57,4 +63,51 @@ export function renderPublicPage(route: string, data: PublicPageData = {}): Rend
       )
     : "";
   return { head, jsonLd: publicRouteJsonLd(head), rootHtml };
+}
+
+// ---------------------------------------------------------------------------
+// Blog (site-redesign 2.3): the list, article and tag-hub bodies, inside the
+// same BlogShellView a person sees, drawn for an anonymous visitor. The data is
+// what scripts/prerender-blog.mjs already gathers (the published posts, the
+// article body it sanitized and anchored through the shared configs).
+// ---------------------------------------------------------------------------
+
+function renderBlogMarkup(location: string, body: ReactElement): string {
+  return renderToString(
+    <StaticRouter location={location}>
+      <BlogShellView>{body}</BlogShellView>
+    </StaticRouter>,
+  );
+}
+
+/** Markup for #root of /blog/. `posts`: every published post, newest first. */
+export function renderBlogIndex(posts: readonly BlogPostWithAuthor[]): string {
+  return renderBlogMarkup("/blog/", <BlogIndexView posts={posts} />);
+}
+
+/**
+ * Markup for #root of /blog/<slug>/. `articleHtml` is the post's content_html
+ * already sanitized and anchored; `posts` is the full published list, for the
+ * "Читать ещё" cluster the page shows.
+ */
+export function renderBlogArticle(
+  post: BlogPostWithAuthor,
+  articleHtml: string,
+  posts: readonly BlogPostWithAuthor[],
+): string {
+  const readMore = relatedPosts([...posts], post.slug, post.tags ?? [], 3);
+  return renderBlogMarkup(
+    `/blog/${post.slug}/`,
+    <BlogPostView post={post} articleHtml={articleHtml} readMore={readMore} />,
+  );
+}
+
+/** Markup for #root of /blog/tag/<slug>/. */
+export function renderBlogTag(slug: string, posts: readonly BlogPostWithAuthor[]): string {
+  const tagPosts = postsForTagSlug([...posts], slug);
+  const displayName = tagNamesForSlug([...posts], slug)[0] ?? slug;
+  return renderBlogMarkup(
+    `/blog/tag/${slug}/`,
+    <BlogTagView slug={slug} displayName={displayName} tagPosts={tagPosts} />,
+  );
 }

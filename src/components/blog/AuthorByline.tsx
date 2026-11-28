@@ -1,7 +1,7 @@
 // Byline pieces shared by the public article page (BlogPostPage) and the
 // draft preview behind a review link (pages/share/ShareBlogDraft). Both render
 // the same article chrome, so the byline lives in one place. The prerenderer
-// (scripts/prerender-blog.mjs) emits the same "Об авторе" markup as a string.
+// (scripts/prerender-blog.mjs) renders it through BlogPostView too.
 
 import {
   isStickerAvatar,

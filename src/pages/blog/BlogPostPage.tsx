@@ -7,18 +7,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useDocumentHead, SITE_NAME } from "@/lib/blog/seo";
-import { articleBreadcrumbTrail, articleJsonLd, blogPostPath, BLOG_TITLE } from "@/lib/blog/jsonld";
+import { useDocumentHead } from "@/lib/blog/seo";
+import { articleJsonLd, blogPostPath, BLOG_TITLE } from "@/lib/blog/jsonld";
 import { readPrerenderedPost } from "@/lib/blog/prerendered-data";
 import { sanitizeArticleHtml } from "@/lib/blog/sanitize";
 import { withHeadingAnchors } from "@/lib/blog/anchors";
-import { formatReadingTime } from "@/lib/blog/reading-time";
 import { useBlogPost, usePublishedBlogPosts } from "@/hooks/use-blog";
 import { BlogShell, useLandingCta } from "@/components/blog/BlogShell";
-import { BlogPostCard, formatPostDate } from "@/components/blog/BlogPostCard";
-import { Breadcrumbs } from "@/components/blog/Breadcrumbs";
-import { AuthorBio, AuthorLine } from "@/components/blog/AuthorByline";
-import { relatedPosts, tagPath, tagSlug } from "@/lib/blog/tagsConfig.mjs";
+import { relatedPosts } from "@/lib/blog/tagsConfig.mjs";
+import { BlogPostView } from "./BlogPostView";
 
 export default function BlogPostPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -145,81 +142,9 @@ export default function BlogPostPage() {
     );
   }
 
-  const metaLine = [formatPostDate(post.published_at ?? post.created_at), formatReadingTime(post.reading_time_minutes)]
-    .filter(Boolean)
-    .join(" · ");
-
   return (
     <BlogShell>
-      <article>
-        <section className="rv-section" style={{ padding: "64px 48px 0" }}>
-          <Breadcrumbs trail={articleBreadcrumbTrail(post)} />
-          <header className="rv-article-header">
-            {post.status === "draft" && (
-              <span
-                className="rv-caption"
-                style={{ background: "var(--rv-orange)", color: "var(--rv-cream)", borderRadius: 999, padding: "6px 14px", fontSize: 11, letterSpacing: ".08em" }}
-              >
-                ЧЕРНОВИК — ВИДЕН ТОЛЬКО АВТОРАМ
-              </span>
-            )}
-            <span className="rv-caption" style={{ fontSize: 12, color: "var(--rv-blue)", letterSpacing: ".04em" }}>
-              {metaLine}
-              {/* A tag that transliterates to nothing has no URL — render it flat
-                  rather than linking to /blog/tag//. */}
-              {post.tags.map((t) =>
-                tagSlug(t) ? (
-                  <Link key={t} to={tagPath(t)} className="rv-tag-link">#{t}</Link>
-                ) : (
-                  <span key={t} className="rv-tag-link">#{t}</span>
-                ),
-              )}
-            </span>
-            <h1 className="rv-article-title">{post.title}</h1>
-            {post.subtitle && <p className="rv-article-subtitle">{post.subtitle}</p>}
-            {post.author && <AuthorLine name={post.author.display_name} avatarUrl={post.author.avatar_url} />}
-          </header>
-          {post.cover_image_url && (
-            <div className="rv-article-cover">
-              <img src={post.cover_image_url} alt={post.title} />
-            </div>
-          )}
-        </section>
-
-        <section className="rv-section" style={{ padding: "48px 48px 96px" }}>
-          {/* content_html is authored in our TipTap editor and re-sanitized on
-              every render (sanitizeArticleHtml) before hitting the DOM. */}
-          <div className="rv-article" dangerouslySetInnerHTML={{ __html: safeHtml }} />
-          {post.author && (
-            <AuthorBio name={post.author.display_name} bio={post.author.bio} avatarUrl={post.author.avatar_url} />
-          )}
-        </section>
-      </article>
-
-      <section className="rv-section blue" style={{ padding: "96px 48px", display: "flex", flexDirection: "column", gap: 32, alignItems: "center", textAlign: "center" }}>
-        <h2 style={{ fontFamily: "var(--font-display)", fontSize: 48, lineHeight: 1, letterSpacing: "-0.03em", margin: 0, maxWidth: 720 }}>
-          Стройка, которая идёт ровно
-        </h2>
-        <p style={{ fontFamily: "var(--font-body)", fontSize: 18, lineHeight: "26px", opacity: 0.88, maxWidth: 520, margin: 0 }}>
-          {SITE_NAME} собирает смету, задачи, закупки и фотофиксацию в одном месте — попробуйте на своём проекте.
-        </p>
-        <Link className="rv-btn rv-btn--primary" to={startPath}>
-          Начать проект
-        </Link>
-      </section>
-
-      {readMore.length > 0 && (
-        <section className="rv-section" style={{ padding: "96px 48px 128px", display: "flex", flexDirection: "column", gap: 48 }}>
-          <h2 style={{ fontFamily: "var(--font-display)", fontSize: 40, lineHeight: 1, letterSpacing: "-0.02em", color: "var(--rv-blue)", margin: 0 }}>
-            Читать ещё
-          </h2>
-          <div className="rv-cols rv-cols-3 rv-blog-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 24 }}>
-            {readMore.map((p) => (
-              <BlogPostCard key={p.id} post={p} />
-            ))}
-          </div>
-        </section>
-      )}
+      <BlogPostView post={post} articleHtml={safeHtml} readMore={readMore} startPath={startPath} />
     </BlogShell>
   );
 }

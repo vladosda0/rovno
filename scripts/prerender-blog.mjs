@@ -14,11 +14,13 @@
 //   dist/llms.txt                   — LLM-crawler orientation file
 //
 // Mechanics: takes dist/index.html as the app shell, swaps the head tags for
-// per-page SEO tags, injects the article markup into #root (React re-renders
-// over it on hydration; the inlined __BLOG_*_DATA__ JSON feeds React Query's
+// per-page SEO tags, injects the page markup into #root (rendered by
+// dist-ssr/public-pages.js from the same React components a person sees, so
+// it must run after `vite build --ssr`). React re-renders over it on
+// hydration (the inlined __BLOG_*_DATA__ JSON feeds React Query's
 // initialData so the client paints identical content with no refetch), and
-// links the CSS chunks that carry the .rv-landing/.rv-article styles (they
-// are code-split out of the entry CSS).
+// links the CSS chunks that carry the .rv-site/.rv-landing/.rv-article styles
+// (they are code-split out of the entry CSS).
 //
 // Fail-soft by design: with no reachable Supabase (CI placeholder env, local
 // offline builds) it still writes a static-routes-only sitemap and exits 0 —
@@ -30,7 +32,7 @@
 // src/lib/blog/jsonld.ts (the runtime twins).
 
 import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -40,10 +42,10 @@ import { sanitizeArticleHtmlWith } from "../src/lib/blog/sanitizeConfig.mjs";
 import { annotateArticleHtml } from "../src/lib/blog/anchorsConfig.mjs";
 import { faqJsonLdFromDoc } from "../src/lib/blog/faqConfig.mjs";
 import { dzenArticleHtml, dzenFeedXml } from "../src/lib/blog/dzenFeedConfig.mjs";
-import { isStickerAvatar, stickerWidth, STICKER_BIO_HEIGHT } from "../src/lib/blog/authorAvatarConfig.mjs";
 import { STATIC_ROUTES, llmsTxt } from "./lib/site-index.mjs";
 import { stripPublicPage } from "./lib/public-prerender.mjs";
-import { collectTagHubs, isIndexableTag, pluralizeRu, postsForTagSlug, tagNamesForSlug, tagSlug } from "../src/lib/blog/tagsConfig.mjs";
+import { loadSsrEntry } from "./lib/ssr-entry.mjs";
+import { collectTagHubs, isIndexableTag, pluralizeRu, postsForTagSlug, tagNamesForSlug } from "../src/lib/blog/tagsConfig.mjs";
 
 // fileURLToPath (not new URL().pathname) so a build path containing a space or
 // non-ASCII char decodes correctly instead of staying percent-encoded.
@@ -152,18 +154,6 @@ function jsonForScriptTag(value) {
   return JSON.stringify(value).replaceAll("<", "\\u003c");
 }
 
-function formatDateRu(iso) {
-  if (!iso) return "";
-  return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(
-    new Date(iso),
-  );
-}
-
-function readingTimeLabel(minutes) {
-  if (!minutes || minutes < 1) return null;
-  return `${minutes} мин чтения`;
-}
-
 function log(message) {
   console.log(`[prerender-blog] ${message}`);
 }
@@ -243,15 +233,16 @@ async function fetchPublishedPosts(env) {
 // Template handling
 // ---------------------------------------------------------------------------
 
-/** CSS chunks carrying the landing/blog design system (code-split away from
- * the entry CSS, so prerendered pages must link them explicitly). */
+/** CSS chunks carrying the site chrome (.rv-site) and the blog body's
+ * landing/article styles (code-split away from the entry CSS, so prerendered
+ * pages must link them explicitly). */
 async function findBlogCssAssets() {
   const assetsDir = path.join(DIST, "assets");
   const result = [];
   for (const file of await readdir(assetsDir)) {
     if (!file.endsWith(".css")) continue;
     const text = await readFile(path.join(assetsDir, file), "utf8");
-    if (text.includes(".rv-landing") || text.includes(".rv-article")) {
+    if (text.includes(".rv-site") || text.includes(".rv-landing") || text.includes(".rv-article")) {
       result.push(`/assets/${file}`);
     }
   }
@@ -386,52 +377,11 @@ function renderCanonicalShell(template, routePath) {
 }
 
 // ---------------------------------------------------------------------------
-// Markup builders (mirror the React components' classes so the linked CSS
-// chunks style the static HTML identically)
+// Page markup: rendered by the SSR bundle (dist-ssr/public-pages.js, built
+// from src/ssr/public-pages.tsx), i.e. the same React components a person
+// sees, inside the same site chrome (site-redesign 2.3). Only the breadcrumb
+// trail stays here, for the BreadcrumbList JSON-LD below.
 // ---------------------------------------------------------------------------
-
-function postCardHtml(post) {
-  const meta = [formatDateRu(post.published_at), readingTimeLabel(post.reading_time_minutes)]
-    .filter(Boolean)
-    .join(" · ");
-  const cover = post.cover_image_url
-    ? `<img class="rv-blog-card__cover" src="${escapeHtml(post.cover_image_url)}" alt="${escapeHtml(post.title)}" loading="lazy" />`
-    : `<div class="rv-blog-card__cover--empty" aria-hidden="true">ровно</div>`;
-  const excerpt = post.excerpt ?? post.subtitle;
-  return `<a class="rv-blog-card" href="/blog/${escapeHtml(post.slug)}/">
-    ${cover}
-    <div class="rv-blog-card__body">
-      ${meta ? `<span class="rv-blog-card__meta">${escapeHtml(meta)}</span>` : ""}
-      <h3 class="rv-blog-card__title">${escapeHtml(post.title)}</h3>
-      ${excerpt ? `<p class="rv-blog-card__excerpt">${escapeHtml(excerpt)}</p>` : ""}
-    </div>
-  </a>`;
-}
-
-function pageChromeStart() {
-  return `<div class="rv-landing"><header style="padding:24px 48px;border-bottom:1px solid var(--line-blue-soft)"><a href="/" style="display:inline-flex"><img src="/logo.svg" alt="ровно" style="height:52px;width:auto" /></a></header>`;
-}
-
-function pageChromeEnd() {
-  return `<footer style="padding:48px;background:var(--rv-ink);color:var(--rv-cream);font-family:var(--font-body);font-size:13px"><a href="/" style="color:var(--rv-cream)">rovno.ai</a> — ИИ-супервайзер стройки</footer></div>`;
-}
-
-function blogIndexHtml(posts) {
-  return `${pageChromeStart()}
-  <main>
-    <section class="rv-section" style="padding:64px 48px 48px">
-      <span class="rv-caption" style="font-size:12px;color:var(--rv-blue)">БЛОГ</span>
-      <h1 style="font-family:var(--font-display);font-size:64px;line-height:1;letter-spacing:-0.03em;color:var(--rv-blue);margin:16px 0 0">Разбираем, как строить ровно</h1>
-      <p style="font-family:var(--font-body);font-size:18px;line-height:26px;color:var(--rv-blue);opacity:.8;max-width:560px">${escapeHtml(BLOG_DESCRIPTION)}</p>
-    </section>
-    <section class="rv-section" style="padding:0 48px 128px">
-      <div class="rv-blog-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px">
-        ${posts.map(postCardHtml).join("\n        ")}
-      </div>
-    </section>
-  </main>
-  ${pageChromeEnd()}`;
-}
 
 // Mirrors articleBreadcrumbTrail() in src/lib/blog/jsonld.ts. The visible trail and
 // the BreadcrumbList markup must name the same things, or Google distrusts the markup.
@@ -441,77 +391,6 @@ function breadcrumbTrail(post) {
     { name: BLOG_TITLE, path: "/blog/" },
     { name: post.title, path: `/blog/${post.slug}/` },
   ];
-}
-
-function breadcrumbsHtml(post) {
-  const trail = breadcrumbTrail(post);
-  const items = trail
-    .map((entry, i) =>
-      i === trail.length - 1
-        ? `<li><span aria-current="page">${escapeHtml(entry.name)}</span></li>`
-        : `<li><a href="${escapeHtml(entry.path)}">${escapeHtml(entry.name)}</a></li>`,
-    )
-    .join("");
-  return `<nav class="rv-breadcrumbs" aria-label="Навигация по разделам"><ol>${items}</ol></nav>`;
-}
-
-// Mirrors <AuthorBio> in src/pages/blog/BlogPostPage.tsx. Nothing renders without a bio.
-function authorBioHtml(post) {
-  const author = post.author;
-  if (!author?.bio) return "";
-  const avatar = author.avatar_url && isStickerAvatar(author.avatar_url)
-    ? `<img class="rv-author-bio__sticker" src="${escapeHtml(author.avatar_url)}" alt="" width="${stickerWidth(STICKER_BIO_HEIGHT)}" height="${STICKER_BIO_HEIGHT}" loading="lazy" decoding="async" />`
-    : author.avatar_url
-    ? `<img src="${escapeHtml(author.avatar_url)}" alt="" width="56" height="56" loading="lazy" decoding="async" />`
-    : `<span class="rv-author-bio__initial" aria-hidden="true">${escapeHtml(author.display_name.slice(0, 1).toUpperCase())}</span>`;
-  return (
-    `<aside class="rv-author-bio">${avatar}<div>` +
-    `<p class="rv-author-bio__label">Об авторе</p>` +
-    `<p class="rv-author-bio__name">${escapeHtml(author.display_name)}</p>` +
-    `<p class="rv-author-bio__text">${escapeHtml(author.bio)}</p>` +
-    `</div></aside>`
-  );
-}
-
-// Mirrors the meta line in BlogPostPage: tags are LINKS to their cluster hub, so a
-// crawler reading the static snapshot can walk article -> hub -> sibling articles.
-function tagLinksHtml(tags) {
-  return (tags ?? [])
-    .map((t) =>
-      tagSlug(t)
-        ? `<a href="/blog/tag/${escapeHtml(tagSlug(t))}/" class="rv-tag-link">#${escapeHtml(t)}</a>`
-        : `<span class="rv-tag-link">#${escapeHtml(t)}</span>`,
-    )
-    .join("");
-}
-
-function articleHtml(post) {
-  const meta = [formatDateRu(post.published_at), readingTimeLabel(post.reading_time_minutes)]
-    .filter(Boolean)
-    .join(" · ");
-  return `${pageChromeStart()}
-  <main>
-    <article>
-      <section class="rv-section" style="padding:64px 48px 0">
-        ${breadcrumbsHtml(post)}
-        <header class="rv-article-header">
-          <span class="rv-caption" style="font-size:12px;color:var(--rv-blue)">${escapeHtml(meta)}${tagLinksHtml(post.tags)}</span>
-          <h1 class="rv-article-title">${escapeHtml(post.title)}</h1>
-          ${post.subtitle ? `<p class="rv-article-subtitle">${escapeHtml(post.subtitle)}</p>` : ""}
-          ${post.author ? `<p style="font-family:var(--font-body);font-size:14px;color:var(--rv-blue)">${escapeHtml(post.author.display_name)}</p>` : ""}
-        </header>
-        ${post.cover_image_url ? `<div class="rv-article-cover"><img src="${escapeHtml(post.cover_image_url)}" alt="${escapeHtml(post.title)}" /></div>` : ""}
-      </section>
-      <section class="rv-section" style="padding:48px 48px 96px">
-        <div class="rv-article">${renderArticleBody(post.content_html)}</div>
-        ${authorBioHtml(post)}
-      </section>
-    </article>
-    <nav class="rv-section" style="padding:0 48px 96px;font-family:var(--font-body)">
-      <a href="/blog/" style="color:var(--rv-blue)">← Все статьи</a>
-    </nav>
-  </main>
-  ${pageChromeEnd()}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -607,32 +486,6 @@ function tagPageJsonLd(tagName, slug, posts) {
   return [collection, breadcrumbs];
 }
 
-function tagPageHtml(tagName, slug, posts) {
-  const trail = tagBreadcrumbTrail(tagName, slug);
-  const crumbs = trail
-    .map((e, i) =>
-      i === trail.length - 1
-        ? `<li><span aria-current="page">${escapeHtml(e.name)}</span></li>`
-        : `<li><a href="${escapeHtml(e.path)}">${escapeHtml(e.name)}</a></li>`,
-    )
-    .join("");
-  return `${pageChromeStart()}
-  <main>
-    <section class="rv-section" style="padding:64px 48px 40px">
-      <nav class="rv-breadcrumbs" aria-label="Навигация по разделам"><ol>${crumbs}</ol></nav>
-      <span class="rv-caption" style="font-size:12px;color:var(--rv-blue)">ТЕМА</span>
-      <h1 style="font-family:var(--font-display);font-size:56px;line-height:1;letter-spacing:-0.03em;color:var(--rv-blue);margin:16px 0 0">#${escapeHtml(tagName)}</h1>
-      <p style="font-family:var(--font-body);font-size:18px;color:var(--rv-blue);opacity:.8;margin-top:12px">${posts.length} ${pluralizeRu(posts.length, ["статья", "статьи", "статей"])} по этой теме</p>
-    </section>
-    <section class="rv-section" style="padding:0 48px 128px">
-      <div class="rv-blog-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px">
-        ${posts.map(postCardHtml).join("\n        ")}
-      </div>
-    </section>
-  </main>
-  ${pageChromeEnd()}`;
-}
-
 function blogIndexJsonLd(posts) {
   return {
     "@context": "https://schema.org",
@@ -654,7 +507,7 @@ function blogIndexJsonLd(posts) {
 // Feeds / sitemap / llms.txt
 // ---------------------------------------------------------------------------
 
-function sitemapXml(posts) {
+export function sitemapXml(posts) {
   const today = new Date().toISOString().slice(0, 10);
   const urls = [];
   for (const route of STATIC_ROUTES) {
@@ -683,7 +536,7 @@ ${urls.join("\n")}
 `;
 }
 
-function rssXml(posts) {
+export function rssXml(posts) {
   const items = posts
     .map((post) => {
       const url = `${SITE_ORIGIN}/blog/${post.slug}/`;
@@ -725,13 +578,87 @@ function dzenBody(post) {
   }
 }
 
-function dzenXml(posts) {
+export function dzenXml(posts) {
   return dzenFeedXml(posts, {
     siteOrigin: SITE_ORIGIN,
     title: BLOG_TITLE,
     description: BLOG_DESCRIPTION,
     renderBody: dzenBody,
   });
+}
+
+/**
+ * Every prerendered blog page of one build: the index, each article, each tag
+ * hub. Pure (no fs), so vitest can check the generated HTML.
+ *
+ * `ssr` is the build-time renderer module (dist-ssr/public-pages.js in the
+ * build, src/ssr/public-pages.tsx in vitest): renderBlogIndex, renderBlogArticle,
+ * renderBlogTag. Head tags, JSON-LD and the inlined data stay here.
+ * Returns [{ path: "/blog/...", html }].
+ */
+export function buildBlogPages({ template, posts, cssAssets, ssr }) {
+  const pages = [];
+  // Blog index
+  const indexHtml = renderPage(template, {
+    title: `${BLOG_TITLE} — стройка без хаоса`,
+    description: BLOG_DESCRIPTION,
+    canonicalPath: "/blog/",
+    ogType: "website",
+    jsonLd: posts.length > 0 ? blogIndexJsonLd(posts) : null,
+    cssAssets,
+    rootHtml: ssr.renderBlogIndex(posts),
+    inlineData: { id: "__BLOG_LIST_DATA__", value: posts.map(toListPost) },
+  });
+  pages.push({ path: "/blog/", html: indexHtml });
+
+  // Articles
+  for (const post of posts) {
+    const pageHtml = renderPage(template, {
+      title: `${post.seo_title ?? post.title} — ${BLOG_TITLE}`,
+      description: post.seo_description ?? post.excerpt ?? BLOG_DESCRIPTION,
+      canonicalPath: `/blog/${post.slug}/`,
+      ogType: "article",
+      ogImage: post.cover_image_url,
+      article: {
+        publishedTime: post.published_at,
+        modifiedTime: post.updated_at,
+        tags: post.tags ?? [],
+      },
+      jsonLd: articleJsonLd(post),
+      cssAssets,
+      rootHtml: ssr.renderBlogArticle(post, renderArticleBody(post.content_html), posts),
+      inlineData: { id: "__BLOG_POST_DATA__", value: post },
+    });
+    pages.push({ path: `/blog/${post.slug}/`, html: pageHtml });
+  }
+
+  // Tag hubs. Every tag gets a page (an inbound link must never 404); only the
+  // ones with real depth are indexable — the rest carry noindex,follow so the
+  // crawler still walks through to the articles.
+  const hubs = collectTagHubs(posts);
+  for (const hub of hubs) {
+    const hubPosts = postsForTagSlug(posts, hub.slug);
+    const names = tagNamesForSlug(posts, hub.slug);
+    const name = names[0] ?? hub.slug;
+    const indexable = isIndexableTag(hubPosts.length);
+    const pageHtml = renderPage(template, {
+      title: `#${name} — ${BLOG_TITLE}`,
+      description: `Статьи Ровно по теме «${name}»: ${hubPosts.length} ${pluralizeRu(hubPosts.length, ["материал", "материала", "материалов"])}.`,
+      canonicalPath: `/blog/tag/${hub.slug}/`,
+      ogType: "website",
+      robots: indexable ? undefined : "noindex, follow",
+      jsonLd: indexable ? tagPageJsonLd(name, hub.slug, hubPosts) : null,
+      cssAssets,
+      rootHtml: ssr.renderBlogTag(hub.slug, posts),
+      // The FULL published list, not just this hub's posts. __BLOG_LIST_DATA__ is
+      // React Query initialData for the global ["blog-posts","published","all"]
+      // key; seeding it with a filtered subset would poison /blog/ for the rest
+      // of the session. BlogTagPage narrows it client-side.
+      inlineData: { id: "__BLOG_LIST_DATA__", value: posts.map(toListPost) },
+    });
+    pages.push({ path: `/blog/tag/${hub.slug}/`, html: pageHtml });
+  }
+  return pages;
 }
 
 // ---------------------------------------------------------------------------
@@ -779,76 +706,19 @@ async function main() {
   const cssAssets = await findBlogCssAssets();
   log(`blog css chunks: ${cssAssets.join(", ") || "none found"}`);
 
-  // Blog index
-  const indexHtml = renderPage(template, {
-    title: `${BLOG_TITLE} — стройка без хаоса`,
-    description: BLOG_DESCRIPTION,
-    canonicalPath: "/blog/",
-    ogType: "website",
-    jsonLd: posts.length > 0 ? blogIndexJsonLd(posts) : null,
-    cssAssets,
-    rootHtml: blogIndexHtml(posts),
-    inlineData: { id: "__BLOG_LIST_DATA__", value: posts.map(toListPost) },
-  });
-  await mkdir(path.join(DIST, "blog"), { recursive: true });
-  await writeFile(path.join(DIST, "blog", "index.html"), indexHtml, "utf8");
-  log("wrote blog/index.html");
-
-  // Articles
-  for (const post of posts) {
-    const pageHtml = renderPage(template, {
-      title: `${post.seo_title ?? post.title} — ${BLOG_TITLE}`,
-      description: post.seo_description ?? post.excerpt ?? BLOG_DESCRIPTION,
-      canonicalPath: `/blog/${post.slug}/`,
-      ogType: "article",
-      ogImage: post.cover_image_url,
-      article: {
-        publishedTime: post.published_at,
-        modifiedTime: post.updated_at,
-        tags: post.tags ?? [],
-      },
-      jsonLd: articleJsonLd(post),
-      cssAssets,
-      rootHtml: articleHtml(post),
-      inlineData: { id: "__BLOG_POST_DATA__", value: post },
-    });
-    const dir = path.join(DIST, "blog", post.slug);
-    await mkdir(dir, { recursive: true });
-    await writeFile(path.join(dir, "index.html"), pageHtml, "utf8");
+  const ssr = await loadSsrEntry(ROOT);
+  if (!ssr) {
+    console.error("[prerender-blog] dist-ssr/public-pages.js not found — run `vite build --ssr src/ssr/public-pages.tsx --outDir dist-ssr` first.");
+    process.exit(1);
   }
-  log(`wrote ${posts.length} article page(s)`);
-
-  // Tag hubs. Every tag gets a page (an inbound link must never 404); only the
-  // ones with real depth are indexable — the rest carry noindex,follow so the
-  // crawler still walks through to the articles.
+  for (const page of buildBlogPages({ template, posts, cssAssets, ssr })) {
+    const file = path.join(DIST, ...page.path.split("/").filter(Boolean), "index.html");
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, page.html, "utf8");
+  }
   const hubs = collectTagHubs(posts);
-  let indexableHubs = 0;
-  for (const hub of hubs) {
-    const hubPosts = postsForTagSlug(posts, hub.slug);
-    const names = tagNamesForSlug(posts, hub.slug);
-    const name = names[0] ?? hub.slug;
-    const indexable = isIndexableTag(hubPosts.length);
-    if (indexable) indexableHubs += 1;
-    const pageHtml = renderPage(template, {
-      title: `#${name} — ${BLOG_TITLE}`,
-      description: `Статьи Ровно по теме «${name}»: ${hubPosts.length} ${pluralizeRu(hubPosts.length, ["материал", "материала", "материалов"])}.`,
-      canonicalPath: `/blog/tag/${hub.slug}/`,
-      ogType: "website",
-      robots: indexable ? undefined : "noindex, follow",
-      jsonLd: indexable ? tagPageJsonLd(name, hub.slug, hubPosts) : null,
-      cssAssets,
-      rootHtml: tagPageHtml(name, hub.slug, hubPosts),
-      // The FULL published list, not just this hub's posts. __BLOG_LIST_DATA__ is
-      // React Query initialData for the global ["blog-posts","published","all"]
-      // key; seeding it with a filtered subset would poison /blog/ for the rest
-      // of the session. BlogTagPage narrows it client-side.
-      inlineData: { id: "__BLOG_LIST_DATA__", value: posts.map(toListPost) },
-    });
-    const dir = path.join(DIST, "blog", "tag", hub.slug);
-    await mkdir(dir, { recursive: true });
-    await writeFile(path.join(dir, "index.html"), pageHtml, "utf8");
-  }
-  log(`wrote ${hubs.length} tag hub(s), ${indexableHubs} indexable`);
+  const indexableHubs = hubs.filter((hub) => isIndexableTag(postsForTagSlug(posts, hub.slug).length)).length;
+  log(`wrote blog/index.html, ${posts.length} article page(s), ${hubs.length} tag hub(s), ${indexableHubs} indexable`);
 
   await writeFile(path.join(DIST, "blog", "feed.xml"), rssXml(posts), "utf8");
   log("wrote blog/feed.xml");
@@ -893,4 +763,8 @@ async function main() {
   }
 }
 
-await main();
+// Run only as a script (`node scripts/prerender-blog.mjs`), not when vitest
+// imports buildBlogPages.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  await main();
+}

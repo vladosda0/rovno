@@ -1,16 +1,15 @@
-// Shared chrome for public blog and knowledge-base pages: the new site header
-// and footer (site-redesign 1.5) around a body that keeps the .rv-landing look
-// until slice 2. useLandingCta stays the one auth-aware wiring of the CTAs.
+// Shared chrome for public blog and knowledge-base pages: the auth-aware
+// wrapper around BlogShellView (the markup itself, also drawn at build time by
+// src/ssr/public-pages). useLandingCta stays the one auth-aware wiring of the
+// CTAs.
 
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { seedProjects } from "@/data/seed";
 import { enterDemoSession } from "@/lib/auth-state";
 import { useRuntimeAuth } from "@/hooks/use-runtime-auth";
-import { SiteChrome } from "@/components/site/SiteChrome";
 import type { SiteCta } from "@/components/site/site-links";
-import "@/components/landing/landing.css";
-import "./blog.css";
+import { BlogShellView } from "./BlogShellView";
 
 export function useLandingCta() {
   const navigate = useNavigate();
@@ -33,9 +32,5 @@ export function BlogShell({ children }: { children: ReactNode }) {
     loginPath: signedIn ? "/home" : "/auth/login",
     signedIn,
   };
-  return (
-    <SiteChrome cta={cta}>
-      <div className="rv-landing">{children}</div>
-    </SiteChrome>
-  );
+  return <BlogShellView cta={cta}>{children}</BlogShellView>;
 }
