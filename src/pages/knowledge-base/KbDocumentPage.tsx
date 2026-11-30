@@ -1,14 +1,20 @@
 // Public knowledge-base document page — rovno.ai/baza/:slug/ (docs-library 1.5).
 //
-// Works for a guest without login, in the blog's public chrome (site header, no
-// app menu). Prerendered at build time by scripts/prerender-kb.mjs for crawlers;
+// Works for a guest without login. Since site-redesign 2.11 the page is in the
+// new site look «в виде статьи» (approved mockup): crumbs, the title in the
+// article column, the passport as a plaque of captions and values, the site's
+// buttons, and «Попробуйте Rovno бесплатно» at the bottom, like the blog
+// article (BlogPostPage). Prerendered at build time by scripts/prerender-kb.mjs for crawlers;
 // the SPA reads the inlined row as initialData. The facts and source buttons are
 // the same as in the in-app document window (kbConfig.buildKbDocumentView).
 
-import { useMemo } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Fragment, useMemo } from "react";
+import { Navigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BlogShell } from "@/components/blog/BlogShell";
+import { SiteBreadcrumbs, SitePage } from "@/components/site/SitePage";
+import { SiteButtonLink } from "@/components/site/SiteButton";
+import { SiteFinalCta } from "@/components/site/SiteSections";
+import { useSiteCta } from "@/components/site/use-site-cta";
 import { useDocumentHead } from "@/lib/blog/seo";
 import { useKbArticleTarget, useKbClauses, useKbDocument, useKbSpFullText } from "@/hooks/use-knowledge-base";
 import { kbArticleReason } from "@/lib/knowledge-base/kbArticleRecord.mjs";
@@ -17,20 +23,19 @@ import { useKbDocumentView } from "@/components/knowledge-base/kb-view";
 import { readPrerenderedKbDocument } from "@/lib/knowledge-base/prerendered-data";
 import { KbReader } from "@/components/knowledge-base/KbReader";
 import { KbWatchButton } from "@/components/knowledge-base/KbWatchButton";
+import { KbSiteButton } from "@/components/knowledge-base/KbDocSiteButton";
 import { kbDocPath } from "@/lib/knowledge-base/kbConfig.mjs";
 import {
+  KB_INDEX_PATH,
   kbBreadcrumbTrail,
   kbDocumentDescription,
   kbDocumentJsonLd,
   kbDocumentTitle,
   kbFirstText,
 } from "@/lib/knowledge-base/kbSeo.mjs";
-import { Breadcrumbs } from "@/components/blog/Breadcrumbs";
 
 /** Sign-up, the same target as the landing and blog CTA for a guest (useLandingCta). */
 const SIGN_UP_PATH = "/auth/signup";
-
-const textStyle = { fontFamily: "var(--font-body)", color: "var(--rv-blue)" } as const;
 
 export default function KbDocumentPage() {
   const { t } = useTranslation();
@@ -56,6 +61,7 @@ export default function KbDocumentPage() {
   // slice 4, when Shurik answers from the base. Hidden while auth is still loading.
   const { status: authStatus } = useRuntimeAuth();
   const showAskShurik = authStatus === "guest";
+  const cta = useSiteCta();
 
   const tr = (key: string, vars?: Record<string, unknown>) => t(key, vars) as string;
   const clauseList = clauses.data ?? [];
@@ -74,123 +80,117 @@ export default function KbDocumentPage() {
       : null,
   );
 
+  const page = (content: React.ReactNode) => (
+    <SitePage shell="article-shell" cta={cta}>
+      <main className="article-main" id="main-content">
+        {content}
+      </main>
+    </SitePage>
+  );
+
   if (isLoading) {
-    return (
-      <BlogShell>
-        <section className="rv-section" style={{ padding: "96px 48px", minHeight: "40vh" }}>
-          <p style={{ ...textStyle, fontSize: 16, opacity: 0.64 }}>{t("home.knowledgeBase.public.loading")}</p>
-        </section>
-      </BlogShell>
+    return page(
+      <section className="article-missing">
+        <p role="status">{t("home.knowledgeBase.public.loading")}</p>
+      </section>,
     );
   }
 
   // A failed read is not a missing document: say so, and offer a retry.
   if (isError && !doc) {
-    return (
-      <BlogShell>
-        <section
-          className="rv-section"
-          style={{ padding: "128px 48px", display: "flex", flexDirection: "column", gap: 24, alignItems: "center", textAlign: "center", minHeight: "40vh" }}
-        >
-          <p style={{ ...textStyle, fontSize: 18, margin: 0 }}>{t("home.knowledgeBase.loadError")}</p>
-          <button type="button" className="rv-btn rv-btn--secondary" onClick={() => void refetch()} disabled={isFetching}>
-            {t("common.retry")}
-          </button>
-        </section>
-      </BlogShell>
+    return page(
+      <section className="article-missing">
+        <p>{t("home.knowledgeBase.loadError")}</p>
+        <KbSiteButton label={t("common.retry")} onClick={() => void refetch()} disabled={isFetching} />
+      </section>,
     );
   }
 
   if (!doc || !view) {
-    return (
-      <BlogShell>
-        <section
-          className="rv-section"
-          style={{ padding: "128px 48px", display: "flex", flexDirection: "column", gap: 24, alignItems: "center", textAlign: "center", minHeight: "40vh" }}
-        >
-          <h1 style={{ fontFamily: "var(--font-display)", fontSize: 48, lineHeight: 1, color: "var(--rv-blue)", margin: 0 }}>
-            {t("home.knowledgeBase.public.notFoundTitle")}
-          </h1>
-          <p style={{ ...textStyle, fontSize: 16, opacity: 0.72, margin: 0 }}>{t("home.knowledgeBase.public.notFoundBody")}</p>
-        </section>
-      </BlogShell>
+    return page(
+      <section className="article-missing">
+        <h1>{t("home.knowledgeBase.public.notFoundTitle")}</h1>
+        <p>{t("home.knowledgeBase.public.notFoundBody")}</p>
+        <SiteButtonLink href={KB_INDEX_PATH} variant="secondary">
+          {t("home.knowledgeBase.title")}
+        </SiteButtonLink>
+      </section>,
     );
   }
 
   if (article?.kind === "open") return <Navigate replace to={`${kbDocPath(article.slug)}#${article.anchor}`} />;
 
   // A readable document: the reader carries the title, the site icon and the
-  // label (slice 7); the facts and buttons above it are for records without a text.
+  // label (slice 7); the passport and buttons are for records without a text.
   const readingHere = view.readable && !!clauses.data && clauses.data.length > 0;
 
-  return (
-    <BlogShell>
-      <article className="rv-kb-doc">
-        <section className="rv-section" style={{ padding: "64px 48px 96px" }}>
-          <Breadcrumbs trail={kbBreadcrumbTrail(tr, { doc })} />
-          {readingHere ? (
-            <div className="rv-kb-reader">
-              <KbReader
-                doc={doc}
-                clauses={clauses.data!}
-                source={view.buttons[0] ?? null}
-                variant="guest"
-                headerExtra={
-                  <>
-                    {showAskShurik && (
-                      <Link className="rv-btn rv-btn--primary rv-kb-ask" to={SIGN_UP_PATH}>
-                        {t("home.knowledgeBase.askShurik")}
-                      </Link>
-                    )}
-                    <KbWatchButton slug={doc.slug} appearance="site" />
-                  </>
-                }
-              />
-            </div>
-          ) : (
+  // Mockup: the first source is the primary button; «Спросить Шурика» is primary
+  // only when there is no source (the reader's header), «Следить» is transparent.
+  const askShurik = showAskShurik && (
+    <SiteButtonLink href={SIGN_UP_PATH} variant={!readingHere && view.buttons.length > 0 ? "secondary" : "primary"}>
+      {t("home.knowledgeBase.askShurik")}
+    </SiteButtonLink>
+  );
+  const watch = <KbWatchButton slug={doc.slug} appearance="article" />;
+
+  return page(
+    <>
+      <SiteBreadcrumbs trail={kbBreadcrumbTrail(tr, { doc })} className="blog-breadcrumbs article-breadcrumbs" />
+      {readingHere ? (
+        <KbReader
+          doc={doc}
+          clauses={clauses.data!}
+          source={view.buttons[0] ?? null}
+          variant="guest"
+          headerExtra={
             <>
-          <header className="rv-article-header">
-            <h1 className="rv-article-title">{view.heading}</h1>
-            {doc.category && <p className="rv-article-subtitle">{doc.category}</p>}
-          </header>
-          {view.copyNotice && <p className="rv-kb-copy-notice">{view.copyNotice}</p>}
-
-          {view.rows.length > 0 && (
-            <dl className="rv-kb-facts">
-              {view.rows.map((row) => (
-                <div key={row.key} className="rv-kb-facts__row">
-                  <dt>{row.label}</dt>
-                  <dd>{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {view.fullTextNote && !articleQuery.isLoading && <p style={{ ...textStyle, fontSize: 16, opacity: 0.72 }}>{view.fullTextNote}</p>}
-
-          <div className="rv-kb-actions">
-            {view.buttons.map((button, index) => (
-              <a
-                key={button.href}
-                className={index === 0 ? "rv-btn rv-btn--primary" : "rv-btn rv-btn--secondary"}
-                href={button.href}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {button.label}
-              </a>
-            ))}
-            {showAskShurik && (
-              <Link className="rv-btn rv-btn--primary rv-kb-ask" to={SIGN_UP_PATH}>
-                {t("home.knowledgeBase.askShurik")}
-              </Link>
-            )}
-            <KbWatchButton slug={doc.slug} appearance="site" />
-          </div>
-
+              {askShurik}
+              {watch}
             </>
-          )}
-        </section>
-      </article>
-    </BlogShell>
+          }
+        />
+      ) : (
+        <article aria-labelledby="kb-doc-title">
+          <header className="article-intro kb-intro">
+            <h1 id="kb-doc-title">{view.heading}</h1>
+            {doc.category && <p>{doc.category}</p>}
+          </header>
+          <div className="kb-doc">
+            {view.copyNotice && (
+              <p className="kb-note" data-kb-copy-notice>
+                {view.copyNotice}
+              </p>
+            )}
+            {view.rows.length > 0 && (
+              <dl className="kb-facts">
+                {view.rows.map((row) => (
+                  <Fragment key={row.key}>
+                    <dt>{row.label}</dt>
+                    <dd>{row.badge ? <span className={`kb-label kb-label--${row.badge}`}>{row.value}</span> : row.value}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            )}
+            {view.fullTextNote && !articleQuery.isLoading && <p className="kb-note">{view.fullTextNote}</p>}
+            <div className="kb-actions">
+              {view.buttons.map((button, index) => (
+                <SiteButtonLink
+                  key={button.href}
+                  variant={index === 0 ? "primary" : "secondary"}
+                  href={button.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {button.label}
+                </SiteButtonLink>
+              ))}
+              {askShurik}
+              {watch}
+            </div>
+          </div>
+        </article>
+      )}
+      <SiteFinalCta cta={cta} />
+    </>,
   );
 }

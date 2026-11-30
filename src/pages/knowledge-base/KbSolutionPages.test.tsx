@@ -24,10 +24,6 @@ vi.mock("@/hooks/use-runtime-auth", () => ({
   useRuntimeAuth: () => ({ status: authStatus }),
 }));
 
-vi.mock("@/components/blog/BlogShell", () => ({
-  BlogShell: ({ children }: { children: React.ReactNode }) => <div data-testid="shell">{children}</div>,
-}));
-
 import { KbSolutionPublicPage, KbSolutionsPage } from "@/pages/knowledge-base/KbSolutionPages";
 
 const WALLS = normalizeKbSolution(SOLUTION_ROW);
@@ -55,10 +51,21 @@ beforeEach(() => {
 });
 
 describe("public «Решения» pages", () => {
-  it("lists the published cards with a canonical and markup", async () => {
-    renderAt("/baza/resheniya/");
-    const link = await screen.findByRole("link", { name: "Стены в санузле под плитку" });
+  it("lists the published cards in two columns with a canonical and markup", async () => {
+    const { container } = renderAt("/baza/resheniya/");
+    const link = await screen.findByRole("link", { name: /Стены в санузле под плитку/ });
     expect(link).toHaveAttribute("href", "/baza/resheniya/steny-v-sanuzle-pod-plitku/");
+    expect(link).toHaveClass("kb-sol");
+    expect(link.parentElement).toHaveClass("kb-sol-grid");
+    expect(link.querySelector("strong")).toHaveTextContent("Стены в санузле под плитку");
+    expect(link.querySelector(".kb-label")).toHaveClass("kb-label--verified");
+    expect(link.closest("section")).toHaveClass("kb-section");
+    expect(screen.getByRole("heading", { level: 1, name: "Solutions" })).toBeInTheDocument();
+    expect(container.querySelector(".blog-index-heading p")).toHaveTextContent(/·/);
+    const crumbs = screen.getByRole("navigation", { name: "Навигационная цепочка" });
+    expect(within(crumbs).getByRole("link", { name: "Knowledge base" })).toHaveAttribute("href", "/baza/");
+    expect(within(crumbs).getByText("Solutions")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { level: 2, name: "Попробуйте Rovno бесплатно" })).toBeInTheDocument();
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://rovno.ai/baza/resheniya/");
     expect(document.getElementById("rv-jsonld")?.textContent).toContain("CollectionPage");
   });
@@ -67,30 +74,47 @@ describe("public «Решения» pages", () => {
     fetchKbSolutions.mockReturnValue(new Promise(() => {}));
     fetchKbSolutionBySlug.mockReturnValue(new Promise(() => {}));
     const { unmount } = renderAt("/baza/resheniya/");
-    expect(screen.getByText("Loading solutions…")).toBeInTheDocument();
+    expect(screen.getByText("Loading solutions…")).toHaveClass("blog-empty");
     unmount();
     renderAt("/baza/resheniya/steny-v-sanuzle-pod-plitku/");
     expect(screen.getByText("Loading the solution…")).toBeInTheDocument();
   });
 
+  it("marks a card being rechecked «Проверяется»", async () => {
+    fetchKbSolutions.mockResolvedValue([{ ...WALLS, recheckSince: "2026-11-01" }]);
+    renderAt("/baza/resheniya/");
+    const link = await screen.findByRole("link", { name: /Стены в санузле под плитку/ });
+    expect(within(link).getByText("Being checked")).toHaveClass("kb-label", "kb-label--checking");
+  });
+
   it("has nothing to index while no card is published", async () => {
     fetchKbSolutions.mockResolvedValue([]);
     renderAt("/baza/resheniya/");
-    expect(await screen.findByText("Solution not found")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Solution not found" })).toBeInTheDocument();
+    expect(within(screen.getByText(/It may have been removed/)).getByRole("link", { name: "Knowledge base" })).toHaveAttribute("href", "/baza/");
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, follow");
   });
 
   it("shows the card to a guest with the sign-up CTA and chips leading to the guest document page, SP switch off or not", async () => {
     renderAt("/baza/resheniya/steny-v-sanuzle-pod-plitku/");
     expect(await screen.findByRole("heading", { level: 1, name: "Стены в санузле под плитку" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ask Shurik" })).toHaveAttribute("href", "/auth/signup");
+    const ask = screen.getByRole("link", { name: "Ask Shurik" });
+    expect(ask).toHaveAttribute("href", "/auth/signup");
+    expect(ask).toHaveClass("button", "button--primary");
+    expect(document.querySelector(".rv-site .article-shell main.article-main")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "Попробуйте Rovno бесплатно" })).toBeInTheDocument();
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
       "https://rovno.ai/baza/resheniya/steny-v-sanuzle-pod-plitku/",
     );
-    const crumbs = screen.getByRole("navigation", { name: "Навигация по разделам" });
+    const crumbs = screen.getByRole("navigation", { name: "Навигационная цепочка" });
+    expect(crumbs).toHaveClass("blog-breadcrumbs", "article-breadcrumbs");
     expect(within(crumbs).getByRole("link", { name: "Solutions" })).toHaveAttribute("href", "/baza/resheniya/");
-    fireEvent.click(screen.getAllByRole("button", { name: "СП 163, п. 6.4.2.8" })[0]);
-    expect(screen.getByRole("link", { name: "Open the clause in the document" })).toHaveAttribute(
+    // The site look unfolds a source as a plaque (details.kb-cite) with the link to the clause.
+    const plaque = screen.getAllByText("СП 163, п. 6.4.2.8", { selector: "summary" })[0];
+    fireEvent.click(plaque);
+    const cite = plaque.closest("details") as HTMLElement;
+    expect(cite).toHaveClass("kb-cite");
+    expect(within(cite).getByRole("link", { name: "Open the clause in the document" })).toHaveAttribute(
       "href",
       "/baza/sp-163-1325800/#p-6-4-2-8",
     );

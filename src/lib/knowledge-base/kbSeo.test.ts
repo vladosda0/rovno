@@ -146,7 +146,7 @@ describe("knowledge base search surface", () => {
 
   it("builds the index page with a link to every non-empty folder and CollectionPage markup", () => {
     const html = kbIndexPageHtml(TEMPLATE, { sp: 237, gost: 1, cis: 0 }, t);
-    expect(html).toContain('<a href="/baza/razdel/sp/"><strong>Своды правил</strong></a>');
+    expect(html).toContain('<a class="kb-tile" href="/baza/razdel/sp/"><strong>Своды правил</strong><span>СП Минстроя России · 237 документов</span></a>');
     expect(html).toContain("237 документов");
     expect(html).toContain("1 документ<");
     expect(html).not.toContain("/baza/razdel/cis/");
@@ -161,10 +161,10 @@ describe("knowledge base search surface", () => {
     const html = kbFolderPageHtml(TEMPLATE, "sp", rows, t, { page: 2, pages: 3, total: 1200 });
     expect(html).toContain('<a href="/baza/sp-71-13330/">СП 71.13330 Изоляционные и отделочные покрытия</a>');
     expect(html).toContain('<a href="/baza/sp-1/">СП 1.13130 Системы</a>');
-    expect(html).toContain("rv-kb-label--checking");
+    expect(html).toContain('<span class="kb-label kb-label--checking">Проверяется</span> Текст 2017 года');
     expect(html).toContain('<link rel="canonical" href="https://rovno.ai/baza/razdel/sp/2/" />');
-    expect(html).toContain('<a href="/baza/razdel/sp/3/">3</a>');
-    expect(html).toContain('<span aria-current="page">2</span>');
+    expect(html).toContain('<a class="blog-topic" href="/baza/razdel/sp/3/">3</a>');
+    expect(html).toContain('<span class="blog-topic" aria-current="page">2</span>');
     expect(html).toContain("<title>Своды правил, страница 2 — База знаний Ровно</title>");
   });
 

@@ -151,8 +151,12 @@ export function SiteHeader({ cta = ANONYMOUS_CTA }: { cta?: SiteCta }) {
         <nav className="desktop-navigation" aria-label="Основная навигация">
           {links}
         </nav>
-        <div className="header-actions">
-          <SiteButtonLink variant={light ? "tertiary" : "secondary"} href={cta.loginPath}>
+        <div className={cta.signedIn ? "header-actions header-actions--account" : "header-actions"}>
+          <SiteButtonLink
+            variant={light ? "tertiary" : "secondary"}
+            href={cta.loginPath}
+            className={cta.signedIn ? "header-account" : undefined}
+          >
             {cta.signedIn ? "Мои проекты" : "Войти"}
           </SiteButtonLink>
           <SiteButtonLink variant={light ? "white" : "primary"} href={DEMO_PATH}>

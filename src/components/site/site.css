@@ -1087,3 +1087,111 @@ html.lenis,html.lenis body{height:auto}
 .rv-site .article-body pre code{background:none;padding:0;color:inherit;font-size:inherit}
 .rv-site .article-body iframe{display:block;width:100%;height:auto;aspect-ratio:16/9;border:0;border-radius:24px}
 @media(max-width:1279px){.rv-site .article-body blockquote{font-size:20px;line-height:26px}.rv-site .article-body h3[data-rv-faq-q]{font-size:18px;line-height:24px}}
+
+/* ===== site-redesign slice 2, part 2: the knowledge base in the blog look (mockup v3, frames 12-18) ===== */
+
+.rv-site .kb-section{margin:0 0 208px}
+.rv-site .kb-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.rv-site .kb-tile{display:flex;flex-direction:column;gap:12px;min-height:172px;padding:24px 28px;border-radius:24px;background:var(--blue-6);text-decoration:none;transition:background-color 150ms cubic-bezier(.23,1,.32,1),transform 120ms cubic-bezier(.23,1,.32,1)}
+.rv-site .kb-tile strong{font:400 28px/30px var(--font-display);overflow-wrap:anywhere}
+.rv-site .kb-tile span{font:400 16px/24px var(--font-body);color:rgb(28 85 171 / 72%)}
+.rv-site .kb-tile:active,.rv-site .kb-sol:active{transform:scale(.99)}
+@media(hover:hover) and (pointer:fine){.rv-site .kb-tile:hover,.rv-site .kb-sol:hover{background:rgb(28 85 171 / 12%)}}
+.rv-site .kb-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.rv-site .kb-row{display:flex;flex-direction:column;gap:8px;padding:20px 0;border-top:1px solid rgb(28 85 171 / 12%)}
+.rv-site .kb-row:last-child,.rv-site .kb-change:last-child{border-bottom:1px solid rgb(28 85 171 / 12%)}
+.rv-site .kb-row a{font:500 20px/28px var(--font-body);text-decoration:none;overflow-wrap:anywhere}
+@media(hover:hover){.rv-site .kb-row a:hover{text-decoration:underline;text-underline-offset:4px}}
+.rv-site .kb-row p{font:400 14px/20px var(--font-body);color:rgb(28 85 171 / 72%);overflow-wrap:anywhere}
+.rv-site .kb-label{display:inline-flex;align-items:center;padding:2px 8px;margin-right:8px;border-radius:6px;font:500 13px/18px var(--font-body);vertical-align:1px}
+.rv-site .article-labels>.kb-label{padding:8px 12px;border-radius:8px;font-size:14px;margin:0}
+.rv-site .kb-label--checking{background:rgb(238 122 83 / 18%)!important;color:#8a3a1c}
+.rv-site .kb-label--verified{background:rgb(64 140 90 / 16%)!important;color:#2c6a43}
+.rv-site .kb-doc{max-width:791px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+@media(min-width:1280px) and (max-width:1320px){.rv-site .kb-doc{max-width:none;margin-left:206px;margin-right:206px}}
+.rv-site .article-intro.kb-intro{margin-bottom:40px}
+.rv-site details.site-toc:not([open]){gap:0}
+.rv-site .kb-facts{margin:0;padding:24px 32px;border-radius:24px;background:var(--blue-6);display:grid;grid-template-columns:168px minmax(0,1fr);gap:12px 24px;font:400 16px/24px var(--font-body)}
+.rv-site .kb-facts dt{color:rgb(28 85 171 / 64%)}
+.rv-site .kb-facts dd{margin:0;overflow-wrap:anywhere}
+.rv-site .kb-note{font:400 16px/24px var(--font-body);color:rgb(28 85 171 / 72%)}
+.rv-site .kb-actions{display:flex;flex-wrap:wrap;gap:8px}
+.rv-site details.kb-toc summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font:500 18px/24px var(--font-body)}
+.rv-site details.kb-toc summary::-webkit-details-marker{display:none}
+.rv-site details.kb-toc summary::after{content:"";width:10px;height:10px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-3px) rotate(45deg);transition:transform 200ms cubic-bezier(.23,1,.32,1)}
+.rv-site details.kb-toc[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+.rv-site details.kb-toc ol{margin-top:12px}
+.rv-site .kb-search{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-radius:12px;background:var(--blue-6);color:rgb(28 85 171 / 64%);transition:box-shadow 150ms cubic-bezier(.23,1,.32,1)}
+.rv-site .kb-search:focus-within{box-shadow:inset 0 0 0 2px var(--blue)}
+.rv-site .kb-search input{flex:1;min-width:0;border:0;background:transparent;font:400 16px/24px var(--font-body);color:var(--blue);outline:none}
+.rv-site .kb-search input::placeholder{color:rgb(28 85 171 / 64%)}
+.rv-site .kb-text{margin-top:16px;display:flex;flex-direction:column;gap:16px;font:400 18px/24px var(--font-body);overflow-wrap:anywhere}
+.rv-site .kb-text p{scroll-margin-top:104px}
+.rv-site .kb-text strong{font-weight:700;display:block;margin:24px 0 4px;font-size:20px;line-height:28px}
+/* A clause number at the start of its paragraph (static HTML) stays inline. */
+.rv-site .kb-text p>strong:first-child{display:inline;margin:0;font-size:inherit;line-height:inherit}
+.rv-site .kb-sol-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.rv-site .kb-sol{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:28px;border-radius:24px;background:var(--blue-6);text-decoration:none;transition:background-color 150ms cubic-bezier(.23,1,.32,1),transform 120ms cubic-bezier(.23,1,.32,1)}
+.rv-site .kb-sol strong{font:400 28px/30px var(--font-display)}
+.rv-site .kb-sol span:not(.kb-label){font:400 16px/24px var(--font-body);color:rgb(28 85 171 / 72%)}
+.rv-site .kb-solution h2{margin-top:56px!important}
+.rv-site .kb-solution h2:first-child{margin-top:16px!important}
+.rv-site .kb-solution ol,.rv-site .kb-solution ul{padding-left:24px}
+.rv-site .kb-solution li+li{margin-top:12px}
+.rv-site .kb-cite{display:inline}
+.rv-site .kb-cite summary{display:inline-flex;cursor:pointer;list-style:none;margin-left:6px;padding:2px 8px;border-radius:6px;background:var(--blue-6);font:400 13px/18px var(--font-body);vertical-align:1px;transition:background-color 150ms cubic-bezier(.23,1,.32,1)}
+.rv-site .kb-cite summary::-webkit-details-marker{display:none}
+@media(hover:hover){.rv-site .kb-cite summary:hover{background:rgb(28 85 171 / 12%)}}
+.rv-site .kb-cite[open]{display:block;margin-top:8px;padding:16px 20px;border-radius:16px;background:var(--blue-6);font-size:16px;text-align:left}
+.rv-site .kb-cite[open] summary{margin:0 0 8px;background:var(--white)}
+.rv-site .kb-cite blockquote{margin:8px 0;padding-left:12px;border-left:2px solid rgb(28 85 171 / 24%);font-style:italic}
+.rv-site .kb-solution table{width:100%;border-collapse:separate;border-spacing:0;border-radius:16px;overflow:hidden;font:400 16px/24px var(--font-body);text-align:left}
+.rv-site .kb-solution th{background:var(--blue-6);padding:12px 16px;font-weight:500}
+.rv-site .kb-solution td{padding:12px 16px;border-top:1px solid rgb(28 85 171 / 12%);vertical-align:top}
+.rv-site .kb-month{font:400 32px/32px var(--font-display);margin:0 0 24px}
+.rv-site .kb-change{display:grid;grid-template-columns:120px minmax(0,1fr);gap:24px;padding:16px 0;border-top:1px solid rgb(28 85 171 / 12%);font:400 16px/24px var(--font-body)}
+.rv-site .kb-change time{color:rgb(28 85 171 / 64%);font-variant-numeric:tabular-nums}
+.rv-site .kb-change p{overflow-wrap:anywhere}
+.rv-site .kb-change a{text-decoration:none}
+@media(hover:hover){.rv-site .kb-change a:hover{text-decoration:underline}}
+@media(max-width:1279px){
+  .rv-site .kb-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rv-site .kb-sol-grid{grid-template-columns:minmax(0,1fr)}
+  .rv-site .kb-tile strong,.rv-site .kb-sol strong{font-size:24px;line-height:26px}
+  .rv-site .kb-section{margin-bottom:144px}
+}
+@media(max-width:599px){
+  .rv-site .kb-tiles{grid-template-columns:minmax(0,1fr);gap:12px}
+  .rv-site .kb-tile{min-height:0;padding:20px}
+  .rv-site .kb-facts{grid-template-columns:minmax(0,1fr);gap:2px;padding:20px}
+  .rv-site .kb-facts dd{margin-bottom:12px}
+  .rv-site .kb-change{grid-template-columns:minmax(0,1fr);gap:4px}
+  .rv-site .kb-row a{font-size:18px;line-height:24px}
+  .rv-site .kb-text{font-size:16px}
+}
+.rv-site .legal-prose span{overflow-wrap:anywhere}
+/* site-redesign 2.12: the first header slot is sized for «Войти»; a signed-in visitor's «Мои проекты» takes its own width. */
+.rv-site .header-actions .button.header-account:first-child{width:auto}
+/* Vlad 2026-11-30: on a 744-849 px tablet a signed-in visitor gets «Мои проекты» whole and no «Демо» (both do not fit beside the six links). */
+@media (min-width:744px) and (max-width:849px){.rv-site .header-actions--account .button:last-child{display:none}}
+/* Knowledge base hub details the mockup did not show: the pager of big folders, several months of changes, «Не действует», a second line of a change. */
+.rv-site .kb-pager{margin-top:40px}
+.rv-site .kb-pager a{text-decoration:none}
+.rv-site .kb-pager [aria-current]{background:var(--blue);color:var(--white)}
+.rv-site .kb-list+.kb-month{margin-top:56px}
+.rv-site .kb-label--inactive{background:rgb(28 85 171 / 8%);color:rgb(28 85 171 / 64%)}
+.rv-site .kb-change>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.rv-site .kb-change .kb-note{font-size:14px;line-height:20px}
+.rv-site .kb-solution table{display:table}
+/* Long contents (a big SP, a law) scroll inside the folded block. */
+.rv-site details.kb-toc ol{max-height:60vh;overflow-y:auto;overscroll-behavior:contain}
+/* An actions row whose buttons render nothing (watch while auth loads) takes no gap; solution cases: label above its pills. */
+.rv-site .kb-actions:empty{display:none}
+.rv-site .kb-condition{display:flex;flex-direction:column;gap:8px}
+.rv-site .kb-conditions{display:flex;flex-direction:column;gap:24px}
+/* Prerendered clause text (kbClausesHtml keeps its rv-kb-* classes): tables and edition lines as the React site reader draws them. */
+.rv-site .rv-kb-table-wrap{max-width:100%;overflow-x:auto;border-radius:16px;background:var(--blue-6)}
+.rv-site .rv-kb-table{min-width:100%;border-collapse:collapse;border-style:hidden;font:400 16px/24px var(--font-body);overflow-wrap:normal}
+.rv-site .rv-kb-table td{padding:8px 12px;vertical-align:top;border:1px solid rgb(28 85 171 / 12%)}
+.rv-site .rv-kb-edition{font:400 16px/24px var(--font-body);color:rgb(28 85 171 / 72%)}
+.rv-site p.rv-kb-edition#gl-sig{margin-top:16px;padding-top:12px;border-top:1px solid rgb(28 85 171 / 12%)}

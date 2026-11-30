@@ -1,15 +1,15 @@
 // Public hubs of the knowledge base: rovno.ai/baza/ (every folder) and
-// /baza/razdel/<folder>/[<page>/] (the folder's documents as links). Built like
-// the blog's tag hub (BlogTagPage): blog chrome, breadcrumbs that match the
-// BreadcrumbList markup, CollectionPage JSON-LD. Prerendered by
-// scripts/prerender-kb.mjs, so a crawler reaches every document page through
-// links, not only through the sitemap.
+// /baza/razdel/<folder>/[<page>/] (the folder's documents as links). Since
+// site-redesign 2.10 in the new site look like the blog list: crumbs, heading
+// and lead, the folders as tiles (3/2/1 columns), a folder as rows with the
+// label, the same pager for big folders, the final CTA at the bottom.
+// CollectionPage JSON-LD and the crumbs match the BreadcrumbList markup.
+// Prerendered by scripts/prerender-kb.mjs, so a crawler reaches every document
+// page through links, not only through the sitemap.
 
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BlogShell } from "@/components/blog/BlogShell";
-import { Breadcrumbs } from "@/components/blog/Breadcrumbs";
-import { KbLabelBadge } from "@/components/knowledge-base/KbTextLabel";
+import { KbHubFrame, KbHubLabel, KbHubNotFound, KbHubStatus } from "@/components/knowledge-base/KbHubLayout";
 import { useDocumentHead } from "@/lib/blog/seo";
 import { useKbDocumentPage, useKbFolderCounts, useKbSolutions, useKbSpFullText } from "@/hooks/use-knowledge-base";
 import { KB_FOLDERS, type KbFolder } from "@/lib/knowledge-base/kbConfig.mjs";
@@ -30,12 +30,10 @@ import {
   solutionsCountText,
 } from "@/lib/knowledge-base/kbSeo.mjs";
 
-const H1 = {
-  fontFamily: "var(--font-display)", fontSize: 56, lineHeight: 1, letterSpacing: "-0.03em",
-  color: "var(--rv-blue)", margin: "16px 0 0",
-} as const;
-const LEAD = { fontFamily: "var(--font-body)", fontSize: 18, color: "var(--rv-blue)", opacity: 0.8, marginTop: 12 } as const;
-const MUTED = { fontFamily: "var(--font-body)", fontSize: 16, color: "var(--rv-blue)", opacity: 0.64 } as const;
+// Landmark names of the list sections, as in the approved mockup (the blog's
+// own section names are Russian literals too).
+const SECTIONS_LABEL = "Разделы";
+const DOCUMENTS_LABEL = "Документы";
 
 function useTr() {
   const { t } = useTranslation();
@@ -63,50 +61,48 @@ export function KbIndexPage() {
       : null,
   });
 
+  const lead = `${t(solutionsItem ? "home.knowledgeBase.subtitleWithSolutions" : "home.knowledgeBase.subtitle")}${
+    total > 0 ? ` ${t("home.knowledgeBase.public.total", { count: total })}` : ""
+  }`;
+
   return (
-    <BlogShell>
-      <section className="rv-section rv-kb-hub" style={{ padding: "64px 48px 96px" }}>
-        <Breadcrumbs trail={kbBreadcrumbTrail(t)} />
-        <h1 style={H1}>{t("home.knowledgeBase.title")}</h1>
-        <p style={LEAD}>
-          {t(solutionsItem ? "home.knowledgeBase.subtitleWithSolutions" : "home.knowledgeBase.subtitle")} {total > 0 && t("home.knowledgeBase.public.total", { count: total })}
-        </p>
-        {counts.isLoading ? (
-          <p style={MUTED}>{t("home.knowledgeBase.public.loading")}</p>
-        ) : counts.isError ? (
-          <p style={MUTED}>{t("home.knowledgeBase.loadError")}</p>
-        ) : (
-          <ul className="rv-kb-folders">
+    <KbHubFrame trail={kbBreadcrumbTrail(t)} heading={t("home.knowledgeBase.title")} lead={lead} finalCta={!counts.isLoading}>
+      {counts.isLoading ? (
+        <KbHubStatus label={SECTIONS_LABEL} busy>
+          {t("home.knowledgeBase.public.loading")}
+        </KbHubStatus>
+      ) : counts.isError ? (
+        <KbHubStatus label={SECTIONS_LABEL}>{t("home.knowledgeBase.loadError")}</KbHubStatus>
+      ) : (
+        <section className="kb-section" aria-label={SECTIONS_LABEL}>
+          <div className="kb-tiles">
             {solutionsItem && (
-              <li className="rv-kb-folder">
-                <Link to={solutionsItem.path}>
-                  <strong>{solutionsItem.name}</strong>
-                </Link>
+              <Link className="kb-tile" to={solutionsItem.path}>
+                <strong>{solutionsItem.name}</strong>
                 <span>
                   {solutionsItem.description} · {solutionsCountText(t, solutionsItem.count)}
                 </span>
-              </li>
+              </Link>
             )}
             {items.map((item) => (
-              <li key={item.folder} className="rv-kb-folder">
-                <Link to={item.path}>
-                  <strong>{item.name}</strong>
-                </Link>
+              <Link key={item.folder} className="kb-tile" to={item.path}>
+                <strong>{item.name}</strong>
                 <span>
                   {item.description} · {t("home.knowledgeBase.documentsCount", { count: item.count })}
                 </span>
-              </li>
+              </Link>
             ))}
-          </ul>
-        )}
-      </section>
-    </BlogShell>
+          </div>
+        </section>
+      )}
+    </KbHubFrame>
   );
 }
 
 export function KbFolderPage() {
   const t = useTr();
   const params = useParams<{ folder: string; page?: string }>();
+  const location = useLocation();
   const folder = (KB_FOLDERS as string[]).includes(params.folder ?? "") ? (params.folder as KbFolder) : null;
   const page = Math.max(1, Number(params.page ?? 1) || 1);
   const sp = useKbSpFullText();
@@ -134,61 +130,64 @@ export function KbFolderPage() {
 
   if (!folder) {
     return (
-      <BlogShell>
-        <section className="rv-section" style={{ padding: "128px 48px", textAlign: "center", minHeight: "40vh" }}>
-          <h1 style={{ ...H1, fontSize: 48 }}>{t("home.knowledgeBase.public.notFoundTitle")}</h1>
-          <p style={MUTED}>
-            <Link to={KB_INDEX_PATH}>{t("home.knowledgeBase.title")}</Link>
-          </p>
-        </section>
-      </BlogShell>
+      <KbHubNotFound
+        trail={[...kbBreadcrumbTrail(t), { name: title, path: location.pathname }]}
+        title={title}
+        indexLabel={t("home.knowledgeBase.title")}
+      />
     );
   }
 
+  const lead = `${t(`home.knowledgeBase.folders.${folder}.description`)}${
+    total > 0 ? ` · ${t("home.knowledgeBase.documentsCount", { count: total })}` : ""
+  }${pages > 1 ? ` · ${t("home.knowledgeBase.public.page", { page, pages })}` : ""}`;
+
   return (
-    <BlogShell>
-      <section className="rv-section rv-kb-hub" style={{ padding: "64px 48px 96px" }}>
-        <Breadcrumbs trail={kbBreadcrumbTrail(t, { folder })} />
-        <h1 style={H1}>{t(`home.knowledgeBase.folders.${folder}.title`)}</h1>
-        <p style={LEAD}>
-          {t(`home.knowledgeBase.folders.${folder}.description`)}
-          {total > 0 && ` · ${t("home.knowledgeBase.documentsCount", { count: total })}`}
-          {pages > 1 && ` · ${t("home.knowledgeBase.public.page", { page, pages })}`}
-        </p>
-        {docs.isLoading ? (
-          <p style={MUTED}>{t("home.knowledgeBase.public.loading")}</p>
-        ) : docs.isError ? (
-          <p style={MUTED}>{t("home.knowledgeBase.loadError")}</p>
-        ) : (
-          <ul className="rv-kb-doc-list">
+    <KbHubFrame
+      trail={kbBreadcrumbTrail(t, { folder })}
+      heading={t(`home.knowledgeBase.folders.${folder}.title`)}
+      lead={lead}
+      finalCta={!docs.isLoading}
+    >
+      {docs.isLoading ? (
+        <KbHubStatus label={DOCUMENTS_LABEL} busy>
+          {t("home.knowledgeBase.public.loading")}
+        </KbHubStatus>
+      ) : docs.isError ? (
+        <KbHubStatus label={DOCUMENTS_LABEL}>{t("home.knowledgeBase.loadError")}</KbHubStatus>
+      ) : (
+        <section className="kb-section" aria-label={DOCUMENTS_LABEL}>
+          <ul className="kb-list">
             {items.map((item) => (
-              <li key={item.path} className="rv-kb-doc-item">
+              <li key={item.path} className="kb-row">
                 <Link to={item.path}>{item.name}</Link>
                 {(item.label || item.note) && (
-                  <span>
-                    {item.label && <KbLabelBadge kind={item.label.kind} text={item.label.text} />} {item.note}
-                  </span>
+                  <p>
+                    {item.label && <KbHubLabel kind={item.label.kind} text={item.label.text} />}
+                    {item.label && item.note ? " " : null}
+                    {item.note}
+                  </p>
                 )}
               </li>
             ))}
           </ul>
-        )}
-        {pages > 1 && (
-          <nav className="rv-kb-pager" aria-label={t("home.knowledgeBase.public.pages")}>
-            {Array.from({ length: pages }, (_, i) => i + 1).map((p) =>
-              p === page ? (
-                <span key={p} aria-current="page">
-                  {p}
-                </span>
-              ) : (
-                <Link key={p} to={kbFolderPath(folder, p)}>
-                  {p}
-                </Link>
-              ),
-            )}
-          </nav>
-        )}
-      </section>
-    </BlogShell>
+          {pages > 1 && (
+            <nav className="blog-topics kb-pager" aria-label={t("home.knowledgeBase.public.pages")}>
+              {Array.from({ length: pages }, (_, i) => i + 1).map((p) =>
+                p === page ? (
+                  <span key={p} className="blog-topic" aria-current="page">
+                    {p}
+                  </span>
+                ) : (
+                  <Link key={p} className="blog-topic" to={kbFolderPath(folder, p)}>
+                    {p}
+                  </Link>
+                ),
+              )}
+            </nav>
+          )}
+        </section>
+      )}
+    </KbHubFrame>
   );
 }

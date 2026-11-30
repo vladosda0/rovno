@@ -18,6 +18,8 @@ import Contacts from "@/pages/legal/Contacts";
 import { SiteLanding } from "@/components/site/SiteLanding";
 import type { SiteBlogPost } from "@/components/site/SiteSections";
 import { SitePage } from "@/components/site/SitePage";
+import { SiteFinalCta } from "@/components/site/SiteSections";
+import { ANONYMOUS_CTA } from "@/components/site/site-links";
 import { BlogIndexView } from "@/pages/blog/BlogIndexView";
 import { BlogPostView } from "@/pages/blog/BlogPostView";
 import { BlogTagView } from "@/pages/blog/BlogTagView";
@@ -112,4 +114,48 @@ export function renderBlogTag(slug: string, posts: readonly BlogPostWithAuthor[]
     "blog-index-shell",
     <BlogTagView slug={slug} displayName={displayName} tagPosts={tagPosts} />,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Knowledge base (site-redesign 2.9): ~7k static pages under /baza/ keep their
+// bodies as string templates (src/lib/knowledge-base/kbPrerenderConfig.mjs),
+// but the site header, footer and the closing call to action come from here,
+// the same components a person sees, drawn once per page family for an
+// anonymous visitor and reused for every page of that family.
+// ---------------------------------------------------------------------------
+
+/** Page families of the knowledge base: lists and hubs, or one document / card. */
+export const KB_CHROME_SHELLS = ["blog-index-shell", "article-shell"] as const;
+export type KbChromeShell = (typeof KB_CHROME_SHELLS)[number];
+
+export interface SiteChrome {
+  /** Everything before the page's own <main>: .rv-site, the shell and the header. */
+  readonly before: string;
+  /** Everything after </main>: the footer, the cursor, the closing tags. */
+  readonly after: string;
+  /** SiteFinalCta, which the templates put as the last section inside <main>. */
+  readonly finalCta: string;
+}
+
+const CHROME_MARKER = "@@rv-site-chrome-body@@";
+
+/**
+ * The site chrome around a page body, split on a marker. The header and footer
+ * do not read the router location (plain links, no active state), so one
+ * render per shell serves every page; `location` only feeds StaticRouter.
+ */
+export function renderSiteChrome(shell: KbChromeShell | string, location = "/baza/"): SiteChrome {
+  const html = renderToString(
+    <StaticRouter location={location}>
+      <SitePage shell={shell} cta={ANONYMOUS_CTA}>
+        {CHROME_MARKER}
+      </SitePage>
+    </StaticRouter>,
+  );
+  const at = html.indexOf(CHROME_MARKER);
+  if (at < 0 || html.indexOf(CHROME_MARKER, at + 1) >= 0) {
+    throw new Error("renderSiteChrome: the body marker is missing or doubled");
+  }
+  const finalCta = renderToString(<SiteFinalCta cta={ANONYMOUS_CTA} />);
+  return { before: html.slice(0, at), after: html.slice(at + CHROME_MARKER.length), finalCta };
 }

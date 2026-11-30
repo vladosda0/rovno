@@ -7,8 +7,8 @@ const fetchKbChangesFeed = vi.fn();
 vi.mock("@/lib/knowledge-base/api", () => ({
   fetchKbChangesFeed: () => fetchKbChangesFeed(),
 }));
-vi.mock("@/components/blog/BlogShell", () => ({
-  BlogShell: ({ children }: { children: React.ReactNode }) => <div data-testid="shell">{children}</div>,
+vi.mock("@/hooks/use-runtime-auth", () => ({
+  useRuntimeAuth: () => ({ status: "guest" }),
 }));
 
 import { KbChangesPublicPage } from "@/pages/knowledge-base/KbChangesPage";
@@ -39,18 +39,36 @@ describe("KbChangesPublicPage (/baza/izmeneniya/, slice 8, frame 5)", () => {
     ]);
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "What changed in the knowledge base" })).toBeInTheDocument();
-    const crumbs = screen.getByRole("navigation", { name: "Навигация по разделам" });
+    expect(screen.getByText("Once a week the base is checked against the official sources. Everything that changed after that is here.", { selector: ".blog-index-heading p" })).toBeInTheDocument();
+    const crumbs = screen.getByRole("navigation", { name: "Навигационная цепочка" });
     expect(within(crumbs).getByRole("link", { name: "Knowledge base" })).toHaveAttribute("href", "/baza/");
-    expect(crumbs).toHaveTextContent("What changed");
-    expect(await screen.findByRole("heading", { level: 2, name: "November 2026" })).toBeInTheDocument();
+    expect(within(crumbs).getByText("What changed")).toHaveAttribute("aria-current", "page");
+    const november = await screen.findByRole("heading", { level: 2, name: "November 2026" });
+    expect(november).toHaveClass("kb-month");
+    expect(screen.getByRole("heading", { level: 2, name: "October 2026" })).toHaveClass("kb-month");
+    const section = screen.getByRole("region", { name: "Изменения" });
+    expect(section).toHaveClass("kb-section");
+    const rows = within(section).getAllByTestId("kb-change");
+    expect(rows).toHaveLength(2);
+    rows.forEach((row) => {
+      expect(row.tagName).toBe("LI");
+      expect(row).toHaveClass("kb-change");
+      expect(row.parentElement).toHaveClass("kb-list");
+    });
+    const date = rows[0].querySelector("time");
+    expect(date).toHaveAttribute("dateTime", "2026-11-10");
+    expect(date).toHaveTextContent("10.11.2026");
     expect(screen.getByRole("link", { name: "СП 29.13330 · Полы" })).toHaveAttribute("href", "/baza/sp-29-13330/");
     expect(screen.getByRole("link", { name: "Solution «Полы в санузле»" })).toHaveAttribute("href", "/baza/resheniya/poly/");
+    expect(screen.getByRole("heading", { level: 2, name: "Попробуйте Rovno бесплатно" })).toBeInTheDocument();
     const canonical = document.head.querySelector('link[rel="canonical"]');
     expect(canonical?.getAttribute("href")).toBe("https://rovno.ai/baza/izmeneniya/");
   });
 
   it("says nothing has changed yet", async () => {
     renderPage();
-    expect(await screen.findByText("Nothing has changed yet. The next check is on Monday.")).toBeInTheDocument();
+    const empty = await screen.findByText("Nothing has changed yet. The next check is on Monday.");
+    expect(empty).toHaveClass("blog-empty");
+    expect(screen.getByRole("heading", { level: 2, name: "Попробуйте Rovno бесплатно" })).toBeInTheDocument();
   });
 });

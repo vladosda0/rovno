@@ -1,74 +1,42 @@
 // Public «Решения» pages (docs-library slice 4, step 4.7, frame 6):
-// rovno.ai/baza/resheniya/ (every published card as a link) and
-// /baza/resheniya/<slug>/ (the card). Built like the document page and the
-// folder hubs: blog chrome, breadcrumbs that match the BreadcrumbList markup,
-// JSON-LD. Prerendered by scripts/prerender-kb.mjs with every case of the card
-// in the HTML; the SPA reads the inlined card as initialData.
+// rovno.ai/baza/resheniya/ (every published card) and /baza/resheniya/<slug>/
+// (the card). Since site-redesign 2.10 in the new site look: the list like the
+// blog list (crumbs, heading and lead, the cards in two columns, the final CTA
+// at the bottom); the card page is components/knowledge-base/
+// KbSolutionPublicPage, re-exported here for the route. Breadcrumbs match the
+// BreadcrumbList markup, JSON-LD unchanged. Prerendered by
+// scripts/prerender-kb.mjs.
 
-import { useMemo } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { BlogShell } from "@/components/blog/BlogShell";
-import { Breadcrumbs } from "@/components/blog/Breadcrumbs";
-import { KbLabelBadge } from "@/components/knowledge-base/KbTextLabel";
-import { KbSolutionCard } from "@/components/knowledge-base/KbSolutionCard";
+import { KbHubFrame, KbHubLabel, KbHubNotFound, KbHubStatus } from "@/components/knowledge-base/KbHubLayout";
 import { useDocumentHead } from "@/lib/blog/seo";
-import { useKbSolution, useKbSolutions } from "@/hooks/use-knowledge-base";
-import { useRuntimeAuth } from "@/hooks/use-runtime-auth";
-import { readPrerenderedKbSolution } from "@/lib/knowledge-base/prerendered-data";
-import { kbDocPath } from "@/lib/knowledge-base/kbConfig.mjs";
+import { useKbSolutions } from "@/hooks/use-knowledge-base";
 import {
   KB_SOLUTIONS_PATH,
   kbSolutionCheckedDate,
   kbSolutionPath,
-  type KbFactChip,
 } from "@/lib/knowledge-base/kbSolutions.mjs";
 import {
-  KB_INDEX_PATH,
-  kbSolutionDescription,
-  kbSolutionJsonLd,
-  kbSolutionTitle,
   kbSolutionsDescription,
   kbSolutionsJsonLd,
   kbSolutionsTitle,
   kbSolutionsTrail,
   solutionsCountText,
+  type KbCrumb,
 } from "@/lib/knowledge-base/kbSeo.mjs";
-
-/** Sign-up, the same target as the document page's guest CTA (decision D6). */
-const SIGN_UP_PATH = "/auth/signup";
-
-const H1 = {
-  fontFamily: "var(--font-display)", fontSize: 56, lineHeight: 1, letterSpacing: "-0.03em",
-  color: "var(--rv-blue)", margin: "16px 0 0",
-} as const;
-const LEAD = { fontFamily: "var(--font-body)", fontSize: 18, color: "var(--rv-blue)", opacity: 0.8, marginTop: 12 } as const;
-const MUTED = { fontFamily: "var(--font-body)", fontSize: 16, color: "var(--rv-blue)", opacity: 0.64 } as const;
 
 function useTr() {
   const { t } = useTranslation();
   return (key: string, vars?: Record<string, unknown>) => t(key, vars) as string;
 }
 
-/** The guest document page on the clause: /baza/<doc>/#p-…  */
-function guestClauseHref(chip: KbFactChip): string | null {
-  if (!chip.docSlug) return null;
-  return `${kbDocPath(chip.docSlug)}${chip.anchor ? `#${chip.anchor}` : ""}`;
-}
-
+/** No published card: «Не найдено» in the list frame, the crumbs ending on the address asked for. */
 function NotFound({ title, body }: { title: string; body: string }) {
   const t = useTr();
-  return (
-    <BlogShell>
-      <section className="rv-section" style={{ padding: "128px 48px", textAlign: "center", minHeight: "40vh" }}>
-        <h1 style={{ ...H1, fontSize: 48 }}>{title}</h1>
-        <p style={MUTED}>{body}</p>
-        <p style={MUTED}>
-          <Link to={KB_INDEX_PATH}>{t("home.knowledgeBase.title")}</Link>
-        </p>
-      </section>
-    </BlogShell>
-  );
+  const location = useLocation();
+  const trail: KbCrumb[] = [...kbSolutionsTrail(t), { name: title, path: location.pathname }];
+  return <KbHubNotFound trail={trail} title={title} body={body} indexLabel={t("home.knowledgeBase.title")} />;
 }
 
 export function KbSolutionsPage() {
@@ -95,106 +63,42 @@ export function KbSolutionsPage() {
     return <NotFound title={t("home.knowledgeBase.solutions.notFoundTitle")} body={t("home.knowledgeBase.public.notFoundBody")} />;
   }
 
+  const lead = `${t("home.knowledgeBase.solutions.description")}${
+    solutions.length > 0 ? ` · ${solutionsCountText(t, solutions.length)}` : ""
+  }`;
+  const listLabel = t("home.knowledgeBase.solutions.title");
+
   return (
-    <BlogShell>
-      <section className="rv-section rv-kb-hub" style={{ padding: "64px 48px 96px" }}>
-        <Breadcrumbs trail={kbSolutionsTrail(t)} />
-        <h1 style={H1}>{t("home.knowledgeBase.solutions.title")}</h1>
-        <p style={LEAD}>
-          {t("home.knowledgeBase.solutions.description")}
-          {solutions.length > 0 && ` · ${solutionsCountText(t, solutions.length)}`}
-        </p>
-        {query.isLoading ? (
-          <p style={MUTED}>{t("home.knowledgeBase.solutions.loadingList")}</p>
-        ) : query.isError ? (
-          <p style={MUTED}>{t("home.knowledgeBase.loadError")}</p>
-        ) : (
-          <ul className="rv-kb-doc-list">
+    <KbHubFrame trail={kbSolutionsTrail(t)} heading={listLabel} lead={lead} finalCta={!query.isLoading}>
+      {query.isLoading ? (
+        <KbHubStatus label={listLabel} busy>
+          {t("home.knowledgeBase.solutions.loadingList")}
+        </KbHubStatus>
+      ) : query.isError ? (
+        <KbHubStatus label={listLabel}>{t("home.knowledgeBase.loadError")}</KbHubStatus>
+      ) : (
+        <section className="kb-section" aria-label={listLabel}>
+          <div className="kb-sol-grid">
             {solutions.map((s) => {
               const checked = kbSolutionCheckedDate(s);
               return (
-                <li key={s.slug} className="rv-kb-doc-item">
-                  <Link to={kbSolutionPath(s.slug)}>{s.title}</Link>
-                  <span>
-                    {s.recheckSince ? (
-                      <KbLabelBadge kind="checking" text={t("home.knowledgeBase.label.checking")} />
-                    ) : (
-                      checked && <KbLabelBadge kind="verified" text={t("home.knowledgeBase.checkedOn", { date: checked })} />
-                    )}{" "}
-                    {s.summary}
-                  </span>
-                </li>
+                <Link key={s.slug} className="kb-sol" to={kbSolutionPath(s.slug)}>
+                  {s.recheckSince ? (
+                    <KbHubLabel kind="checking" text={t("home.knowledgeBase.label.checking")} />
+                  ) : (
+                    checked && <KbHubLabel kind="verified" text={t("home.knowledgeBase.checkedOn", { date: checked })} />
+                  )}
+                  <strong>{s.title}</strong>
+                  {s.summary && <span>{s.summary}</span>}
+                </Link>
               );
             })}
-          </ul>
-        )}
-      </section>
-    </BlogShell>
+          </div>
+        </section>
+      )}
+    </KbHubFrame>
   );
 }
 
-export function KbSolutionPublicPage() {
-  const t = useTr();
-  const { slug } = useParams<{ slug: string }>();
-  // useMemo keyed on slug, not useState: the element is reused across a :slug change.
-  const initial = useMemo(() => (slug ? readPrerenderedKbSolution(slug) : undefined), [slug]);
-  const { data: solution, isLoading, isError } = useKbSolution(slug, initial);
-  const { status: authStatus } = useRuntimeAuth();
-  const showAskShurik = authStatus === "guest";
-
-  useDocumentHead(
-    solution
-      ? {
-          title: kbSolutionTitle(solution),
-          description: kbSolutionDescription(solution),
-          canonicalPath: kbSolutionPath(solution.slug),
-          ogType: "article",
-          jsonLd: kbSolutionJsonLd(solution, t),
-        }
-      : null,
-  );
-
-  if (isLoading) {
-    return (
-      <BlogShell>
-        <section className="rv-section" style={{ padding: "96px 48px", minHeight: "40vh" }}>
-          <p style={MUTED}>{t("home.knowledgeBase.solutions.loading")}</p>
-        </section>
-      </BlogShell>
-    );
-  }
-
-  if (isError && !solution) {
-    return <NotFound title={t("home.knowledgeBase.solutions.title")} body={t("home.knowledgeBase.loadError")} />;
-  }
-
-  if (!solution) {
-    return <NotFound title={t("home.knowledgeBase.solutions.notFoundTitle")} body={t("home.knowledgeBase.public.notFoundBody")} />;
-  }
-
-  return (
-    <BlogShell>
-      <article className="rv-kb-doc rv-kb-solution">
-        <section className="rv-section" style={{ padding: "64px 48px 96px" }}>
-          <Breadcrumbs trail={kbSolutionsTrail(t, solution)} />
-          <header className="rv-article-header">
-            <h1 className="rv-article-title">{solution.title}</h1>
-          </header>
-          <KbSolutionCard
-            solution={solution}
-            clauseHref={guestClauseHref}
-            headerExtra={
-              showAskShurik ? (
-                <div className="rv-kb-actions">
-                  <Link className="rv-btn rv-btn--primary rv-kb-ask" to={SIGN_UP_PATH}>
-                    {t("home.knowledgeBase.askShurik")}
-                  </Link>
-                </div>
-              ) : null
-            }
-          />
-        </section>
-      </article>
-    </BlogShell>
-  );
-}
+/** The card itself lives with the card components (site-redesign 2.11). */
+export { KbSolutionPublicPage } from "@/components/knowledge-base/KbSolutionPublicPage";

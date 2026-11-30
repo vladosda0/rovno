@@ -23,6 +23,12 @@
 // canonical on it declares the whole knowledge base a duplicate of the home page.
 //
 // The pure half (HTML, escaping, sitemap) is src/lib/knowledge-base/kbPrerenderConfig.mjs.
+//
+// Site chrome (site-redesign 2.9): the new site header, footer and closing call
+// to action come from the SSR bundle (dist-ssr/public-pages.js, renderSiteChrome),
+// the same React components a person sees, rendered once per page family and
+// reused for every page. A missing bundle does not fail the build: the pages
+// are written with their bodies in a bare `.rv-site` shell and a warning.
 
 import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -60,6 +66,7 @@ import { KB_FOLDERS, normalizeKbRow } from "../src/lib/knowledge-base/kbConfig.m
 import { kbArticleReason, parseKbArticleRef, pickKbCode, resolveKbArticleRecord } from "../src/lib/knowledge-base/kbArticleRecord.mjs";
 import { KB_SOLUTION_SELECT, normalizeKbSolution, sortKbSolutions } from "../src/lib/knowledge-base/kbSolutions.mjs";
 import { stripPublicPage } from "./lib/public-prerender.mjs";
+import { loadSsrEntry } from "./lib/ssr-entry.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -225,17 +232,35 @@ async function fetchChangesOrNone(env) {
   }
 }
 
-/** CSS chunks carrying the landing/blog styles (code-split out of the entry CSS). */
-async function findLandingCssAssets() {
+/** CSS chunks carrying the site styles (`.rv-site`, code-split out of the entry CSS), as prerender-blog finds them. */
+async function findSiteCssAssets() {
   const assetsDir = path.join(DIST, "assets");
   if (!existsSync(assetsDir)) return [];
   const result = [];
   for (const file of await readdir(assetsDir)) {
     if (!file.endsWith(".css")) continue;
     const text = await readFile(path.join(assetsDir, file), "utf8");
-    if (text.includes(".rv-landing") || text.includes(".rv-kb-facts")) result.push(`/assets/${file}`);
+    if (text.includes(".rv-site")) result.push(`/assets/${file}`);
   }
   return result;
+}
+
+/**
+ * The site chrome for both page families, or null (logged) when the SSR bundle
+ * is missing or fails to render: the pages then keep a bare `.rv-site` shell.
+ */
+async function loadSiteChrome() {
+  try {
+    const ssr = await loadSsrEntry(ROOT);
+    if (!ssr?.renderSiteChrome) {
+      log("WARN: dist-ssr/public-pages.js (renderSiteChrome) not found — pages without the site header and footer");
+      return null;
+    }
+    return { list: ssr.renderSiteChrome("blog-index-shell"), article: ssr.renderSiteChrome("article-shell") };
+  } catch (error) {
+    log(`WARN: site chrome failed to render — pages without the site header and footer (${error?.message ?? error})`);
+    return null;
+  }
 }
 
 const TEMPLATE_PATH = path.join(DIST, "index.html");
@@ -275,7 +300,10 @@ async function writePages(outcome) {
   const template = stripPublicPage(await readFile(templatePath, "utf8"));
   const ru = JSON.parse(await readFile(path.join(ROOT, "src", "locales", "ru.json"), "utf8"));
   const t = createTranslator(ru);
-  const cssAssets = await findLandingCssAssets();
+  const cssAssets = await findSiteCssAssets();
+  log(`site css chunks: ${cssAssets.join(", ") || "none found"}`);
+  const chrome = await loadSiteChrome();
+  if (chrome) log(`site chrome: ${chrome.list.before.length + chrome.list.after.length + chrome.list.finalCta.length} bytes per list page, ${chrome.article.before.length + chrome.article.after.length + chrome.article.finalCta.length} per document`);
 
   outcome.fetchFailed = true;
   const env = await loadEnv();
@@ -325,7 +353,7 @@ async function writePages(outcome) {
         }
       }
     }
-    await writeFile(path.join(dir, "index.html"), kbPageHtml(template, pageRow, t, cssAssets, { clauses, spFullText, articleTarget }), "utf8");
+    await writeFile(path.join(dir, "index.html"), kbPageHtml(template, pageRow, t, cssAssets, { clauses, spFullText, articleTarget, chrome }), "utf8");
   }
   log(`full text in ${withText} page(s)${spFullText ? "" : " (SP switch off)"}${degraded ? `, ${degraded} without text after fetch errors` : ""}`);
   log(`article records: ${redirected.size} open their code, ${articleReasons} with a reason line`);
@@ -339,10 +367,10 @@ async function writePages(outcome) {
   }
   const counts = Object.fromEntries([...byFolder].map(([f, list]) => [f, list.length]));
   const solutionRows = kbUsableSolutionRows(await fetchSolutionsOrNone(env));
-  const solutionPages = kbSolutionPages(template, solutionRows, t, cssAssets);
+  const solutionPages = kbSolutionPages(template, solutionRows, t, cssAssets, chrome);
   const solutionCount = solutionRows.length;
   await mkdir(path.join(DIST, "baza"), { recursive: true });
-  await writeFile(path.join(DIST, "baza", "index.html"), kbIndexPageHtml(template, counts, t, cssAssets, solutionCount), "utf8");
+  await writeFile(path.join(DIST, "baza", "index.html"), kbIndexPageHtml(template, counts, t, cssAssets, solutionCount, chrome), "utf8");
   for (const page of solutionPages) {
     const dir = path.join(DIST, ...page.path.split("/").filter(Boolean));
     await mkdir(dir, { recursive: true });
@@ -353,7 +381,7 @@ async function writePages(outcome) {
   if (changeRows) {
     const dir = path.join(DIST, "baza", "izmeneniya");
     await mkdir(dir, { recursive: true });
-    await writeFile(path.join(dir, "index.html"), kbChangesPageHtml(template, changeRows, t, cssAssets), "utf8");
+    await writeFile(path.join(dir, "index.html"), kbChangesPageHtml(template, changeRows, t, cssAssets, chrome), "utf8");
     log(`wrote baza/izmeneniya/ with ${changeRows.length} change(s)`);
   }
   const hubPaths = [KB_INDEX_PATH];
@@ -368,7 +396,7 @@ async function writePages(outcome) {
       await mkdir(dir, { recursive: true });
       await writeFile(
         path.join(dir, "index.html"),
-        kbFolderPageHtml(template, folder, slice, t, { page, pages, total: sorted.length, spFullText, cssAssets }),
+        kbFolderPageHtml(template, folder, slice, t, { page, pages, total: sorted.length, spFullText, cssAssets, chrome }),
         "utf8",
       );
       hubPaths.push(rel);
