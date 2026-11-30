@@ -6,16 +6,17 @@
 // (with a "Черновик" badge), everyone else gets the not-found state.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useDocumentHead } from "@/lib/blog/seo";
 import { articleJsonLd, blogPostPath, BLOG_TITLE } from "@/lib/blog/jsonld";
 import { readPrerenderedPost } from "@/lib/blog/prerendered-data";
 import { sanitizeArticleHtml } from "@/lib/blog/sanitize";
 import { withHeadingAnchors } from "@/lib/blog/anchors";
 import { useBlogPost, usePublishedBlogPosts } from "@/hooks/use-blog";
-import { BlogShell, useLandingCta } from "@/components/blog/BlogShell";
+import { useSiteCta } from "@/components/site/use-site-cta";
+import { SitePage } from "@/components/site/SitePage";
 import { relatedPosts } from "@/lib/blog/tagsConfig.mjs";
-import { BlogPostView } from "./BlogPostView";
+import { BlogPostLoadingView, BlogPostMissingView, BlogPostView } from "./BlogPostView";
 
 export default function BlogPostPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -40,7 +41,7 @@ export default function BlogPostPage() {
   // forcing an extra fetch on every article view. When the blog outgrows one page, the
   // fix is a `related_posts` column or an RPC, not a client-side cap.
   const { data: morePosts } = usePublishedBlogPosts();
-  const { startPath } = useLandingCta();
+  const cta = useSiteCta();
 
   // Cluster linking: articles sharing a tag come first, then the newest others.
   const readMore = useMemo(
@@ -112,39 +113,15 @@ export default function BlogPostPage() {
       : null,
   );
 
-  if (isLoading) {
-    return (
-      <BlogShell>
-        <section className="rv-section" style={{ padding: "96px 48px", minHeight: "40vh" }}>
-          <p style={{ fontFamily: "var(--font-body)", fontSize: 16, color: "var(--rv-blue)", opacity: 0.64 }}>
-            Загружаем статью…
-          </p>
-        </section>
-      </BlogShell>
-    );
-  }
-
-  if (!post) {
-    return (
-      <BlogShell>
-        <section className="rv-section" style={{ padding: "128px 48px", display: "flex", flexDirection: "column", gap: 24, alignItems: "center", textAlign: "center", minHeight: "40vh" }}>
-          <h1 style={{ fontFamily: "var(--font-display)", fontSize: 48, lineHeight: 1, color: "var(--rv-blue)", margin: 0 }}>
-            Статья не найдена
-          </h1>
-          <p style={{ fontFamily: "var(--font-body)", fontSize: 16, color: "var(--rv-blue)", opacity: 0.72, margin: 0 }}>
-            Возможно, она ещё не опубликована или адрес изменился.
-          </p>
-          <Link className="rv-btn rv-btn--secondary" to="/blog/">
-            Все статьи
-          </Link>
-        </section>
-      </BlogShell>
-    );
-  }
-
   return (
-    <BlogShell>
-      <BlogPostView post={post} articleHtml={safeHtml} readMore={readMore} startPath={startPath} />
-    </BlogShell>
+    <SitePage shell="article-shell" cta={cta}>
+      {isLoading ? (
+        <BlogPostLoadingView />
+      ) : !post ? (
+        <BlogPostMissingView />
+      ) : (
+        <BlogPostView post={post} articleHtml={safeHtml} readMore={readMore} cta={cta} />
+      )}
+    </SitePage>
   );
 }

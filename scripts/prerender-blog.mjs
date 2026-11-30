@@ -19,7 +19,7 @@
 // it must run after `vite build --ssr`). React re-renders over it on
 // hydration (the inlined __BLOG_*_DATA__ JSON feeds React Query's
 // initialData so the client paints identical content with no refetch), and
-// links the CSS chunks that carry the .rv-site/.rv-landing/.rv-article styles
+// links the CSS chunks that carry the public site styles (.rv-site)
 // (they are code-split out of the entry CSS).
 //
 // Fail-soft by design: with no reachable Supabase (CI placeholder env, local
@@ -55,6 +55,8 @@ const DIST = path.join(ROOT, "dist");
 const SITE_ORIGIN = "https://rovno.ai";
 const SITE_NAME = "Ровно ИИ";
 const BLOG_TITLE = "Блог Ровно";
+// Mirrors BLOG_CRUMB in src/lib/blog/jsonld.ts: the blog's step in breadcrumbs.
+const BLOG_CRUMB = "Блог";
 const BLOG_DESCRIPTION =
   "Статьи команды Ровно о том, как вести стройку без хаоса: сметы, закупки, приёмка работ, контроль подрядчиков и ИИ на объекте.";
 
@@ -233,16 +235,16 @@ async function fetchPublishedPosts(env) {
 // Template handling
 // ---------------------------------------------------------------------------
 
-/** CSS chunks carrying the site chrome (.rv-site) and the blog body's
- * landing/article styles (code-split away from the entry CSS, so prerendered
- * pages must link them explicitly). */
+/** CSS chunks carrying the public site styles (.rv-site): blog pages are
+ * whole site pages since site-redesign slice 2 (code-split away from the entry
+ * CSS, so prerendered pages must link them explicitly). */
 async function findBlogCssAssets() {
   const assetsDir = path.join(DIST, "assets");
   const result = [];
   for (const file of await readdir(assetsDir)) {
     if (!file.endsWith(".css")) continue;
     const text = await readFile(path.join(assetsDir, file), "utf8");
-    if (text.includes(".rv-site") || text.includes(".rv-landing") || text.includes(".rv-article")) {
+    if (text.includes(".rv-site")) {
       result.push(`/assets/${file}`);
     }
   }
@@ -388,7 +390,7 @@ function renderCanonicalShell(template, routePath) {
 function breadcrumbTrail(post) {
   return [
     { name: "Главная", path: "/" },
-    { name: BLOG_TITLE, path: "/blog/" },
+    { name: BLOG_CRUMB, path: "/blog/" },
     { name: post.title, path: `/blog/${post.slug}/` },
   ];
 }
@@ -447,7 +449,7 @@ function articleJsonLd(post) {
 function tagBreadcrumbTrail(tagName, slug) {
   return [
     { name: "Главная", path: "/" },
-    { name: BLOG_TITLE, path: "/blog/" },
+    { name: BLOG_CRUMB, path: "/blog/" },
     { name: `#${tagName}`, path: `/blog/tag/${slug}/` },
   ];
 }
@@ -487,7 +489,7 @@ function tagPageJsonLd(tagName, slug, posts) {
 }
 
 function blogIndexJsonLd(posts) {
-  return {
+  const blog = {
     "@context": "https://schema.org",
     "@type": "Blog",
     name: BLOG_TITLE,
@@ -501,6 +503,16 @@ function blogIndexJsonLd(posts) {
       datePublished: post.published_at ?? undefined,
     })),
   };
+  // Mirrors blogIndexBreadcrumbTrail() in src/lib/blog/jsonld.ts.
+  const breadcrumbs = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Главная", item: SITE_ORIGIN },
+      { "@type": "ListItem", position: 2, name: BLOG_CRUMB, item: `${SITE_ORIGIN}/blog/` },
+    ],
+  };
+  return [blog, breadcrumbs];
 }
 
 // ---------------------------------------------------------------------------

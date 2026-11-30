@@ -1,4 +1,5 @@
-// Shared chrome for public blog and knowledge-base pages: the auth-aware
+// Shared chrome for public knowledge-base pages (the blog moved to SitePage in
+// site-redesign slice 2): the auth-aware
 // wrapper around BlogShellView (the markup itself, also drawn at build time by
 // src/ssr/public-pages). useLandingCta stays the one auth-aware wiring of the
 // CTAs.
@@ -8,7 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { seedProjects } from "@/data/seed";
 import { enterDemoSession } from "@/lib/auth-state";
 import { useRuntimeAuth } from "@/hooks/use-runtime-auth";
-import type { SiteCta } from "@/components/site/site-links";
+import { useSiteCta } from "@/components/site/use-site-cta";
 import { BlogShellView } from "./BlogShellView";
 
 export function useLandingCta() {
@@ -24,13 +25,7 @@ export function useLandingCta() {
   return { startPath, onDemo, authStatus: status };
 }
 
+/** Knowledge-base pages: new header and footer around the .rv-landing body. */
 export function BlogShell({ children }: { children: ReactNode }) {
-  const { authStatus } = useLandingCta();
-  const signedIn = authStatus === "authenticated";
-  const cta: SiteCta = {
-    startPath: signedIn ? "/home" : "/auth/signup",
-    loginPath: signedIn ? "/home" : "/auth/login",
-    signedIn,
-  };
-  return <BlogShellView cta={cta}>{children}</BlogShellView>;
+  return <BlogShellView cta={useSiteCta()}>{children}</BlogShellView>;
 }

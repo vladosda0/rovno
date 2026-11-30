@@ -1,56 +1,50 @@
 // The page body of a tag hub (rovno.ai/blog/tag/<slug>/) as a pure view: data
 // in via props. BlogTagPage (the container) feeds it in the browser;
 // src/ssr/public-pages renders it at build time (site-redesign 2.3).
+// Look (site-redesign 2.5): the blog list's intro with the crumbs
+// «Главная / Блог / #тема», h1 «#тема», «N статей по этой теме», the same grid.
 
-import { Link } from "react-router-dom";
 import { tagBreadcrumbTrail } from "@/lib/blog/jsonld";
 import type { BlogPostWithAuthor } from "@/lib/blog/types";
 import { pluralizeRu } from "@/lib/blog/tagsConfig.mjs";
-import { BlogPostCard } from "@/components/blog/BlogPostCard";
-import { Breadcrumbs } from "@/components/blog/Breadcrumbs";
+import { SiteBlogCard } from "@/components/site/SiteBlogCard";
+import { SiteButtonLink } from "@/components/site/SiteButton";
+import { SiteFinalCta } from "@/components/site/SiteSections";
+import { ANONYMOUS_CTA, type SiteCta } from "@/components/site/site-links";
+import { BlogIndexIntro } from "./BlogIndexView";
 
 export function BlogTagView({
   slug,
   displayName,
   tagPosts,
+  cta = ANONYMOUS_CTA,
 }: {
   slug: string;
   displayName: string;
   tagPosts: readonly BlogPostWithAuthor[];
+  cta?: SiteCta;
 }) {
+  const count =
+    tagPosts.length > 0
+      ? `${tagPosts.length} ${pluralizeRu(tagPosts.length, ["статья", "статьи", "статей"])} по этой теме`
+      : "Пока нет статей по этой теме";
   return (
-    <>
-      <section className="rv-section" style={{ padding: "64px 48px 40px" }}>
-        <Breadcrumbs trail={tagBreadcrumbTrail(displayName, slug)} />
-        <span className="rv-caption" style={{ fontSize: 12, color: "var(--rv-blue)" }}>ТЕМА</span>
-        <h1
-          style={{
-            fontFamily: "var(--font-display)", fontSize: 56, lineHeight: 1, letterSpacing: "-0.03em",
-            color: "var(--rv-blue)", margin: "16px 0 0",
-          }}
-        >
-          #{displayName}
-        </h1>
-        <p style={{ fontFamily: "var(--font-body)", fontSize: 18, color: "var(--rv-blue)", opacity: 0.8, marginTop: 12 }}>
-          {tagPosts.length > 0
-            ? `${tagPosts.length} ${pluralizeRu(tagPosts.length, ["статья", "статьи", "статей"])} по этой теме`
-            : "Пока нет статей по этой теме"}
-        </p>
-      </section>
-
-      <section className="rv-section" style={{ padding: "0 48px 128px" }}>
+    <main className="blog-index-main" id="main-content">
+      <BlogIndexIntro trail={tagBreadcrumbTrail(displayName, slug)} heading={`#${displayName}`} lead={count} />
+      <section className="blog-index-articles" aria-label="Статьи по теме">
         {tagPosts.length > 0 ? (
-          <div className="rv-blog-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 24 }}>
+          <div className="blog-index-grid">
             {tagPosts.map((post) => (
-              <BlogPostCard key={post.id} post={post} />
+              <SiteBlogCard key={post.id} post={post} />
             ))}
           </div>
         ) : (
-          <Link className="rv-btn rv-btn--secondary" to="/blog/">
+          <SiteButtonLink href="/blog/" variant="secondary">
             Все статьи
-          </Link>
+          </SiteButtonLink>
         )}
       </section>
-    </>
+      <SiteFinalCta cta={cta} />
+    </main>
   );
 }

@@ -15,8 +15,11 @@ import { BLOG_TITLE, tagPageJsonLd, tagPagePath } from "@/lib/blog/jsonld";
 import { readPrerenderedList } from "@/lib/blog/prerendered-data";
 import { usePublishedBlogPosts } from "@/hooks/use-blog";
 import { isIndexableTag, pluralizeRu, postsForTagSlug, tagNamesForSlug } from "@/lib/blog/tagsConfig.mjs";
-import { BlogShell } from "@/components/blog/BlogShell";
+import { useSiteCta } from "@/components/site/use-site-cta";
+import { SitePage } from "@/components/site/SitePage";
+import { BlogSkeletonGrid, BlogIndexIntro } from "./BlogIndexView";
 import { BlogTagView } from "./BlogTagView";
+import { tagBreadcrumbTrail } from "@/lib/blog/jsonld";
 
 export default function BlogTagPage() {
   const { tag: slug = "" } = useParams<{ tag: string }>();
@@ -39,21 +42,18 @@ export default function BlogTagPage() {
     jsonLd: indexable ? tagPageJsonLd(displayName, slug, tagPosts) : null,
   });
 
-  if (isLoading) {
-    return (
-      <BlogShell>
-        <section className="rv-section" style={{ padding: "96px 48px", minHeight: "40vh" }}>
-          <p style={{ fontFamily: "var(--font-body)", fontSize: 16, color: "var(--rv-blue)", opacity: 0.64 }}>
-            Загружаем статьи…
-          </p>
-        </section>
-      </BlogShell>
-    );
-  }
+  const cta = useSiteCta();
 
   return (
-    <BlogShell>
-      <BlogTagView slug={slug} displayName={displayName} tagPosts={tagPosts} />
-    </BlogShell>
+    <SitePage shell="blog-index-shell" cta={cta}>
+      {isLoading ? (
+        <main className="blog-index-main" id="main-content">
+          <BlogIndexIntro trail={tagBreadcrumbTrail(displayName, slug)} heading={`#${displayName}`} lead="" />
+          <BlogSkeletonGrid />
+        </main>
+      ) : (
+        <BlogTagView slug={slug} displayName={displayName} tagPosts={tagPosts} cta={cta} />
+      )}
+    </SitePage>
   );
 }

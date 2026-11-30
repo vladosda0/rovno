@@ -46,10 +46,10 @@ function entity(post: BlogPostWithAuthor, type: string) {
 }
 
 describe("breadcrumbs", () => {
-  it("the trail is Главная → Блог Ровно → article title", () => {
+  it("the trail is Главная → Блог → article title (site-redesign slice 2)", () => {
     expect(articleBreadcrumbTrail(makePost()).map((e) => e.name)).toEqual([
       "Главная",
-      "Блог Ровно",
+      "Блог",
       "Как вести смету",
     ]);
   });

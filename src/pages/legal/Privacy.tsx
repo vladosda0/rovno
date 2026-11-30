@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { trackEvent } from "@/lib/analytics";
 import { openCookieSettings } from "@/lib/cookie-consent";
-import LegalLayout from "./LegalLayout";
+import LegalLayout, { LegalSection } from "./LegalLayout";
 
 // Политика конфиденциальности и информационной безопасности.
 //
@@ -13,37 +13,36 @@ import LegalLayout from "./LegalLayout";
 // на соответствие 152-ФЗ «О персональных данных» (особенно: цели, основания,
 // сроки обработки, права субъекта, трансграничная передача).
 
-const Section = ({ id, title, children }: { id: string; title: string; children: React.ReactNode }) => (
-  <section id={id} className="space-y-2 scroll-mt-24">
-    <h2 className="text-h2 text-foreground">{title}</h2>
-    {children}
-  </section>
-);
-
 export default function Privacy() {
   useEffect(() => {
     trackEvent("legal_privacy_viewed");
   }, []);
 
   return (
-    <LegalLayout title="Политика конфиденциальности" effectiveDate="25 ноября 2026 г.">
-      <p className="text-body-sm text-muted-foreground">
-        Настоящая Политика разработана в соответствии с Федеральным законом от 27.07.2006
-        № 152-ФЗ «О персональных данных» и описывает порядок обработки персональных данных
-        и обеспечения информационной безопасности в сервисе «ровно».
-      </p>
-
-      <Section id="operator" title="1. Оператор персональных данных">
+    <LegalLayout
+      title="Политика конфиденциальности"
+      path="/privacy/"
+      effectiveDate="25 ноября 2026 г."
+      contents
+      intro={
+        <>
+          Настоящая Политика разработана в соответствии с Федеральным законом от 27.07.2006
+          № 152-ФЗ «О персональных данных» и описывает порядок обработки персональных данных
+          и обеспечения информационной безопасности в сервисе «ровно».
+        </>
+      }
+    >
+      <LegalSection id="operator" title="1. Оператор персональных данных">
         <p>
           Оператором персональных данных является Индивидуальный предприниматель
           Горлов Владислав Алексеевич, ИНН 575309671587, ОГРНИП 326470400066950,
           юр. адрес: 188824, Россия, Ленинградская обл., Выборгский р-н, п. Поляны,
           ул. Харалужная, д. 1. Контактный адрес электронной почты:{" "}
-          <a href="mailto:vlad@rovno.ai" className="underline hover:text-foreground">
+          <a href="mailto:vlad@rovno.ai">
             vlad@rovno.ai
           </a>
           , телефон:{" "}
-          <a href="tel:+79215599969" className="underline hover:text-foreground">
+          <a href="tel:+79215599969">
             +7 (921) 559-99-69
           </a>
           .
@@ -53,11 +52,11 @@ export default function Privacy() {
           является Индивидуальный предприниматель Горлов Владислав Алексеевич
           (контактные данные совпадают с реквизитами Оператора, указанными выше).
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="data" title="2. Состав обрабатываемых данных">
+      <LegalSection id="data" title="2. Состав обрабатываемых данных">
         <p>Оператор обрабатывает следующие категории данных пользователей Сервиса:</p>
-        <ul className="list-disc pl-6 space-y-1">
+        <ul>
           <li>идентификационные данные: имя, адрес электронной почты, номер телефона;</li>
           <li>
             данные, получаемые при входе через Яндекс ID и VK ID, в составе, указанном в
@@ -97,10 +96,10 @@ export default function Privacy() {
           необходимом для оказания услуг Сервиса. Условия такого поручения
           закреплены в Публичной оферте.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="purposes" title="3. Цели обработки">
-        <ul className="list-disc pl-6 space-y-1">
+      <LegalSection id="purposes" title="3. Цели обработки">
+        <ul>
           <li>исполнение договора оказания услуг и предоставление функционала Сервиса;</li>
           <li>идентификация и аутентификация пользователей;</li>
           <li>отправка транзакционных уведомлений и кассовых чеков (54-ФЗ);</li>
@@ -108,23 +107,23 @@ export default function Privacy() {
           <li>анализ использования Сервиса для улучшения продукта (агрегированно);</li>
           <li>исполнение требований законодательства Российской Федерации.</li>
         </ul>
-      </Section>
+      </LegalSection>
 
-      <Section id="legal-basis" title="4. Правовые основания обработки">
+      <LegalSection id="legal-basis" title="4. Правовые основания обработки">
         <p>
           Обработка персональных данных осуществляется на основаниях, предусмотренных
           ст. 6 Федерального закона № 152-ФЗ: согласие субъекта (выраженное при
           регистрации), необходимость исполнения договора, требования законодательства.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="transfer" title="5. Передача данных третьим лицам">
+      <LegalSection id="transfer" title="5. Передача данных третьим лицам">
         <p>
           Оператор привлекает следующих лиц, осуществляющих обработку персональных
           данных по поручению Оператора (на основании договоров, соответствующих
           требованиям ч. 3 ст. 6 Федерального закона № 152-ФЗ):
         </p>
-        <ul className="list-disc pl-6 space-y-1">
+        <ul>
           <li>
             АО «ТБанк» (ИНН 7710140679) — приём платежей по договору интернет-эквайринга,
             формирование и направление кассовых чеков в соответствии с Федеральным
@@ -167,9 +166,9 @@ export default function Privacy() {
           персональных данных пользователей, расположены на территории Российской
           Федерации.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="security" title="6. Информационная безопасность">
+      <LegalSection id="security" title="6. Информационная безопасность">
         <p>
           Оператор применяет правовые, организационные и технические меры защиты
           персональных данных в соответствии с требованиями статей 18.1 и 19
@@ -181,7 +180,7 @@ export default function Privacy() {
           4-й (базовый) уровень защищённости. Принимаемые меры включают,
           в том числе:
         </p>
-        <ul className="list-disc pl-6 space-y-1">
+        <ul>
           <li>
             назначение Оператором ответственного за организацию обработки персональных
             данных;
@@ -227,32 +226,32 @@ export default function Privacy() {
           службой безопасности Российской Федерации, Оператором не применяются, что
           допускается для установленного уровня защищённости.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="retention" title="7. Сроки хранения">
+      <LegalSection id="retention" title="7. Сроки хранения">
         <p>
           Персональные данные хранятся в течение всего срока действия Учётной записи
           и в течение 3 (трёх) лет после её удаления для исполнения требований
           законодательства о хранении первичной финансовой документации. По истечении
           указанного срока данные подлежат удалению или обезличиванию.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="rights" title="8. Права субъекта персональных данных">
+      <LegalSection id="rights" title="8. Права субъекта персональных данных">
         <p>
           Субъект персональных данных вправе: получать информацию об обработке своих
           данных, требовать их уточнения или удаления, отзывать согласие на обработку,
           обращаться с жалобой в Роскомнадзор. Для реализации прав необходимо направить
           обращение на адрес{" "}
-          <a href="mailto:vlad@rovno.ai" className="underline hover:text-foreground">
+          <a href="mailto:vlad@rovno.ai">
             vlad@rovno.ai
           </a>
           ; Оператор обязан ответить в установленный законом срок (как правило,
           до 10 рабочих дней).
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="cookies" title="9. Файлы cookie">
+      <LegalSection id="cookies" title="9. Файлы cookie">
         <p>
           Сервис использует технические файлы cookie, необходимые для функционирования
           (поддержание сессии, сохранение настроек), а также аналитические cookie для
@@ -262,26 +261,26 @@ export default function Privacy() {
           <button
             type="button"
             onClick={openCookieSettings}
-            className="cursor-pointer border-0 bg-transparent p-0 underline hover:text-foreground"
+            className="legal-link-button"
           >
             Настройки cookie
           </button>
           » внизу главной страницы. Пользователь может также отключить cookie в настройках
           браузера; в этом случае часть функциональности может стать недоступной.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="changes" title="10. Изменения политики">
+      <LegalSection id="changes" title="10. Изменения политики">
         <p>
           Оператор вправе вносить изменения в настоящую Политику. Актуальная редакция
           всегда доступна по адресу{" "}
-          <Link to="/privacy" className="underline hover:text-foreground">
+          <Link to="/privacy">
             rovno.ai/privacy
           </Link>
           . Существенные изменения Оператор дополнительно уведомляет пользователей по
           электронной почте.
         </p>
-      </Section>
+      </LegalSection>
     </LegalLayout>
   );
 }

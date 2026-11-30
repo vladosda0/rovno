@@ -1,4 +1,4 @@
-// site-redesign 2.3: the prerendered blog pages (index, article, tag hub) are
+// site-redesign 2.3 (look of 2.5 and 2.6): the prerendered blog pages (index, article, tag hub) are
 // the SAME React components a person sees, inside the new site chrome, not a
 // string-template twin with the old footer. JSON-LD and the inlined data
 // scripts stay exactly what they were.
@@ -72,7 +72,7 @@ function jsonLd(html: string): unknown {
 }
 
 const CASES = [
-  { path: "/blog/", h1: "Разбираем, как строить ровно", data: "__BLOG_LIST_DATA__" },
+  { path: "/blog/", h1: "Полезные материалы для строительных команд", data: "__BLOG_LIST_DATA__" },
   { path: "/blog/smeta-bez-khaosa/", h1: "Смета без хаоса", data: "__BLOG_POST_DATA__" },
   { path: "/blog/tag/smety/", h1: "#сметы", data: "__BLOG_LIST_DATA__" },
 ] as const;
@@ -91,7 +91,11 @@ describe("blog prerender (site-redesign 2.3)", () => {
     expect(root).toContain('class="landing-footer"');
     expect(root).toContain('aria-label="Основная навигация"');
     expect(root).toMatch(new RegExp(`<h1[^>]*>${h1}</h1>`));
-    expect(root).toContain('class="rv-landing"');
+    // The body is the new site's page, not the old .rv-landing look.
+    expect(root).not.toContain('class="rv-landing"');
+    expect(root).toContain('id="main-content"');
+    expect(root).toContain('aria-label="Навигационная цепочка"');
+    expect(root).toContain('class="final-cta"');
   });
 
   it.each(CASES)("$path no longer carries the old footer", ({ path }) => {
@@ -106,7 +110,8 @@ describe("blog prerender (site-redesign 2.3)", () => {
     const root = rootOf(byPath.get("/blog/smeta-bez-khaosa/")!);
     expect(root).toMatch(/<h2[^>]*id="[^"]+"[^>]*>Раздел Смета без хаоса<\/h2>/);
     expect(root).toContain("Текст статьи Смета без хаоса.");
-    expect(root).toContain('class="rv-breadcrumbs"');
+    expect(root).toContain('class="blog-breadcrumbs article-breadcrumbs"');
+    expect(root).toContain('<span aria-current="page">Смета без хаоса</span>');
     expect(root).toContain('href="/blog/tag/smety/"');
     expect(root).toContain("Основатель Ровно.");
     // The related-posts block reaches the crawler too: same as on screen.
@@ -123,10 +128,11 @@ describe("blog prerender (site-redesign 2.3)", () => {
     expect(hub).toContain("2 статьи по этой теме");
   });
 
-  it("JSON-LD stays as before", () => {
-    const index = jsonLd(byPath.get("/blog/")!) as { "@type": string; blogPost: unknown[] };
-    expect(index["@type"]).toBe("Blog");
-    expect(index.blogPost).toHaveLength(2);
+  it("JSON-LD stays as before, plus the BreadcrumbList of /blog/", () => {
+    const index = jsonLd(byPath.get("/blog/")!) as Array<{ "@type": string; blogPost?: unknown[]; itemListElement?: Array<{ name: string }> }>;
+    expect(index.map((block) => block["@type"])).toEqual(["Blog", "BreadcrumbList"]);
+    expect(index[0].blogPost).toHaveLength(2);
+    expect(index[1].itemListElement!.map((item) => item.name)).toEqual(["Главная", "Блог"]);
     const article = jsonLd(byPath.get("/blog/smeta-bez-khaosa/")!) as Array<{ "@type": string }>;
     expect(article.map((block) => block["@type"])).toEqual(["Article", "BreadcrumbList"]);
     const hub = jsonLd(byPath.get("/blog/tag/smety/")!) as Array<{ "@type": string }>;

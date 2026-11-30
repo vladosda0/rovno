@@ -8,7 +8,8 @@ import { useDocumentHead } from "@/lib/blog/seo";
 import { blogIndexJsonLd, BLOG_TITLE } from "@/lib/blog/jsonld";
 import { readPrerenderedList } from "@/lib/blog/prerendered-data";
 import { usePublishedBlogPosts } from "@/hooks/use-blog";
-import { BlogShell } from "@/components/blog/BlogShell";
+import { useSiteCta } from "@/components/site/use-site-cta";
+import { SitePage } from "@/components/site/SitePage";
 import { BlogIndexView, BLOG_INDEX_DESCRIPTION as PAGE_DESCRIPTION } from "./BlogIndexView";
 
 export default function BlogIndex() {
@@ -23,9 +24,11 @@ export default function BlogIndex() {
     jsonLd: posts && posts.length > 0 ? blogIndexJsonLd(posts) : null,
   });
 
+  const cta = useSiteCta();
+
   return (
-    <BlogShell>
-      <BlogIndexView posts={posts} isLoading={isLoading} />
-    </BlogShell>
+    <SitePage shell="blog-index-shell" cta={cta}>
+      <BlogIndexView posts={posts} isLoading={isLoading} cta={cta} />
+    </SitePage>
   );
 }

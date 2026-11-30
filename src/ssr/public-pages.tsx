@@ -17,7 +17,7 @@ import Refund from "@/pages/legal/Refund";
 import Contacts from "@/pages/legal/Contacts";
 import { SiteLanding } from "@/components/site/SiteLanding";
 import type { SiteBlogPost } from "@/components/site/SiteSections";
-import { BlogShellView } from "@/components/blog/BlogShellView";
+import { SitePage } from "@/components/site/SitePage";
 import { BlogIndexView } from "@/pages/blog/BlogIndexView";
 import { BlogPostView } from "@/pages/blog/BlogPostView";
 import { BlogTagView } from "@/pages/blog/BlogTagView";
@@ -66,23 +66,23 @@ export function renderPublicPage(route: string, data: PublicPageData = {}): Rend
 }
 
 // ---------------------------------------------------------------------------
-// Blog (site-redesign 2.3): the list, article and tag-hub bodies, inside the
-// same BlogShellView a person sees, drawn for an anonymous visitor. The data is
+// Blog (site-redesign 2.3, look of slice 2): the list, article and tag-hub
+// pages, inside the same SitePage a person sees, drawn for an anonymous visitor. The data is
 // what scripts/prerender-blog.mjs already gathers (the published posts, the
 // article body it sanitized and anchored through the shared configs).
 // ---------------------------------------------------------------------------
 
-function renderBlogMarkup(location: string, body: ReactElement): string {
+function renderBlogMarkup(location: string, shell: string, body: ReactElement): string {
   return renderToString(
     <StaticRouter location={location}>
-      <BlogShellView>{body}</BlogShellView>
+      <SitePage shell={shell}>{body}</SitePage>
     </StaticRouter>,
   );
 }
 
 /** Markup for #root of /blog/. `posts`: every published post, newest first. */
 export function renderBlogIndex(posts: readonly BlogPostWithAuthor[]): string {
-  return renderBlogMarkup("/blog/", <BlogIndexView posts={posts} />);
+  return renderBlogMarkup("/blog/", "blog-index-shell", <BlogIndexView posts={posts} />);
 }
 
 /**
@@ -98,6 +98,7 @@ export function renderBlogArticle(
   const readMore = relatedPosts([...posts], post.slug, post.tags ?? [], 3);
   return renderBlogMarkup(
     `/blog/${post.slug}/`,
+    "article-shell",
     <BlogPostView post={post} articleHtml={articleHtml} readMore={readMore} />,
   );
 }
@@ -108,6 +109,7 @@ export function renderBlogTag(slug: string, posts: readonly BlogPostWithAuthor[]
   const displayName = tagNamesForSlug([...posts], slug)[0] ?? slug;
   return renderBlogMarkup(
     `/blog/tag/${slug}/`,
+    "blog-index-shell",
     <BlogTagView slug={slug} displayName={displayName} tagPosts={tagPosts} />,
   );
 }

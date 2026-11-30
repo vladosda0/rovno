@@ -86,6 +86,23 @@ describe("public site styles (site.css)", () => {
   });
 });
 
+describe("footer on a phone (site-redesign 2.8)", () => {
+  it("is one column at 599 px and narrower, so «Шурик, ИИ-эксперт» is not cut", () => {
+    const columns: string[] = [];
+    root.walkAtRules("media", (at) => {
+      if (!/max-width:\s*599px/.test(at.params) || /min-width/.test(at.params)) return;
+      at.walkRules((rule) => {
+        if (!rule.selectors.includes(".rv-site .footer-navigation")) return;
+        rule.walkDecls("grid-template-columns", (d) => {
+          columns.push(d.value);
+        });
+      });
+    });
+    // The last phone rule wins the cascade.
+    expect(columns.at(-1)).toBe("minmax(0,1fr)");
+  });
+});
+
 describe("public site assets (public/site)", () => {
   const files = filesUnder(siteDir);
 
