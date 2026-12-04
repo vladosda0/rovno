@@ -925,7 +925,7 @@ html.lenis,html.lenis body{height:auto}
 @media(hover:hover){.rv-site .blog-breadcrumbs a:hover{opacity:1}}
 .rv-site .legal-date{color:rgb(28 85 171 / 64%)}
 /* The offer's requisites (Vlad 2026-12-04): the old layout's footer, quiet, at the end of the document. */
-.rv-site .legal-requisites{padding-top:24px;border-top:1px solid rgb(28 85 171 / 16%);font:400 14px/20px var(--font-body);color:rgb(28 85 171 / 64%);overflow-wrap:anywhere}
+.rv-site .legal-requisites{display:block;padding:24px 0 0;border-top:1px solid rgb(28 85 171 / 16%);font:400 14px/20px var(--font-body);color:rgb(28 85 171 / 64%);overflow-wrap:anywhere}
 .rv-site .legal-requisites p{margin:0}
 .rv-site .legal-requisites .legal-requisites-title{margin-bottom:4px;font-weight:600;color:var(--blue)}
 .rv-site .legal-requisites a{color:inherit;text-decoration:underline;text-underline-offset:2px}
@@ -1133,7 +1133,7 @@ html.lenis,html.lenis body{height:auto}
 .rv-site .kb-search input::placeholder{color:rgb(28 85 171 / 64%)}
 .rv-site .kb-text{margin-top:16px;display:flex;flex-direction:column;gap:16px;font:400 18px/24px var(--font-body);overflow-wrap:anywhere}
 .rv-site .kb-text p{scroll-margin-top:104px}
-/* Clause headings of the prerendered text read like the reader's, not like a page h2, and land under the sticky header. */
+/* Clause headings of the prerendered text: bold body text, not a page h2, landing under the sticky header. */
 .rv-site .kb-text h2,.rv-site .kb-text h3{font:inherit;font-weight:700;scroll-margin-top:104px}
 .rv-site .kb-text strong{font-weight:700;display:block;margin:24px 0 4px;font-size:20px;line-height:28px}
 /* A clause number at the start of its paragraph (static HTML) stays inline. */
