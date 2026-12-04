@@ -20,6 +20,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { injectPublicPage } from "./lib/public-prerender.mjs";
+import { pageMarkdown } from "./lib/site-markdown.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -79,6 +80,19 @@ async function main() {
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, html, "utf8");
     log(`wrote ${path.relative(DIST, file)} (${rendered.rootHtml.length} chars of markup)`);
+    if (route === "/") {
+      // site-redesign 2.7: the landing as Markdown for AI agents, linked from llms.txt.
+      // Non-critical: a failure here must not fail the product build.
+      try {
+        const { JSDOM } = await import("jsdom");
+        const { document } = new JSDOM(`<!doctype html><body>${rendered.rootHtml}</body>`).window;
+        const markdown = pageMarkdown(document.body, { origin: "https://rovno.ai", source: "https://rovno.ai/" });
+        await writeFile(path.join(DIST, "index.md"), markdown, "utf8");
+        log(`wrote index.md (${markdown.length} chars)`);
+      } catch (error) {
+        log(`WARN: index.md not written (${error?.message ?? error})`);
+      }
+    }
   }
 }
 

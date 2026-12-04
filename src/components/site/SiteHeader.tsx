@@ -17,11 +17,12 @@ export function SiteHeader({ cta = ANONYMOUS_CTA }: { cta?: SiteCta }) {
   useEffect(() => {
     const header = headerRef.current;
     if (!header) return;
-    const panels = Array.from(document.querySelectorAll<HTMLElement>(".shurik-section,.final-cta"));
     let frame = 0;
     function update() {
       frame = 0;
       if (!header) return;
+      // Looked up on every pass: pages that load data mount their final call to action after the header.
+      const panels = Array.from(document.querySelectorAll<HTMLElement>(".shurik-section,.final-cta"));
       const rect = header.getBoundingClientRect();
       const x = rect.left + rect.width / 2;
       const y = rect.top + rect.height / 2;
@@ -36,7 +37,6 @@ export function SiteHeader({ cta = ANONYMOUS_CTA }: { cta?: SiteCta }) {
     }
     const observer = new ResizeObserver(schedule);
     observer.observe(document.documentElement);
-    panels.forEach((panel) => observer.observe(panel));
     addEventListener("scroll", schedule, { passive: true });
     addEventListener("resize", schedule);
     addEventListener("pageshow", schedule);
@@ -151,8 +151,12 @@ export function SiteHeader({ cta = ANONYMOUS_CTA }: { cta?: SiteCta }) {
         <nav className="desktop-navigation" aria-label="Основная навигация">
           {links}
         </nav>
-        <div className="header-actions">
-          <SiteButtonLink variant={light ? "tertiary" : "secondary"} href={cta.loginPath}>
+        <div className={cta.signedIn ? "header-actions header-actions--account" : "header-actions"}>
+          <SiteButtonLink
+            variant={light ? "tertiary" : "secondary"}
+            href={cta.loginPath}
+            className={cta.signedIn ? "header-account" : undefined}
+          >
             {cta.signedIn ? "Мои проекты" : "Войти"}
           </SiteButtonLink>
           <SiteButtonLink variant={light ? "white" : "primary"} href={DEMO_PATH}>

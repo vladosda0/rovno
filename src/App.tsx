@@ -13,6 +13,9 @@ import { CookieSettingsDialog } from "@/components/system/CookieSettingsDialog";
 import { KbPendingWatch } from "@/components/knowledge-base/KbPendingWatch";
 import { queryClient } from "@/lib/query-client";
 import { MfaGate } from "@/components/auth/MfaGate";
+// The legal pages are pure (also rendered at build time); their site header
+// learns who is signed in from this provider.
+import { SiteCtaProvider } from "@/components/site/use-site-cta";
 import { prerenderedHtmlFor } from "@/lib/prerender-snapshot";
 
 const AppLayout = lazy(() => import("@/layouts/AppLayout"));
@@ -138,10 +141,10 @@ const App = () => (
           <Route path="/baza/:slug" element={routeElement(<KbDocumentPage />)} />
 
           {/* Legal / compliance pages (required by T-Bank acquirer) */}
-          <Route path="/offer" element={routeElement(<Offer />)} />
-          <Route path="/privacy" element={routeElement(<Privacy />)} />
-          <Route path="/refund" element={routeElement(<Refund />)} />
-          <Route path="/contacts" element={routeElement(<Contacts />)} />
+          <Route path="/offer" element={routeElement(<SiteCtaProvider><Offer /></SiteCtaProvider>)} />
+          <Route path="/privacy" element={routeElement(<SiteCtaProvider><Privacy /></SiteCtaProvider>)} />
+          <Route path="/refund" element={routeElement(<SiteCtaProvider><Refund /></SiteCtaProvider>)} />
+          <Route path="/contacts" element={routeElement(<SiteCtaProvider><Contacts /></SiteCtaProvider>)} />
 
           {/* Auth layout */}
           <Route element={routeElement(<AuthLayout />)}>

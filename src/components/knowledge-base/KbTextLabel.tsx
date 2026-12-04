@@ -63,13 +63,27 @@ interface KbLabelWindowProps {
   appliedList?: string | null;
   /** A document's amendments marked «not in the text yet» (shown even without a journal row). */
   pending?: Array<{ no: number; url: string | null }>;
+  /**
+   * "app": the product's pill; "site": the new public site's plaque (`kb-label kb-label--<kind>`,
+   * site-redesign 2.11). The window over it stays the same.
+   */
+  appearance?: "app" | "site";
 }
 
 const canHover = () =>
   typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(hover: hover)").matches;
 
 /** The label as a button that opens the «Сведения / История» window. */
-export function KbLabelWindow({ kind, text, clock = false, rows, history, appliedList = null, pending = [] }: KbLabelWindowProps) {
+export function KbLabelWindow({
+  kind,
+  text,
+  clock = false,
+  rows,
+  history,
+  appliedList = null,
+  pending = [],
+  appearance = "app",
+}: KbLabelWindowProps) {
   const { t } = useTranslation();
   const tr = (key: string, vars?: Record<string, unknown>) => t(key, vars) as string;
   const [open, setOpen] = useState(false);
@@ -108,7 +122,9 @@ export function KbLabelWindow({ kind, text, clock = false, rows, history, applie
       <PopoverTrigger asChild>
         <button
           type="button"
-          className={cn(BASE, LABEL_STYLES[kind], "cursor-pointer")}
+          className={
+            appearance === "site" ? `kb-label kb-label--${kind}` : cn(BASE, LABEL_STYLES[kind], "cursor-pointer")
+          }
           data-kb-label={kind}
           onMouseEnter={hoverOpen}
           onMouseLeave={hoverClose}
@@ -120,7 +136,9 @@ export function KbLabelWindow({ kind, text, clock = false, rows, history, applie
             }
           }}
         >
-          {clock && <Clock className="h-3 w-3" aria-hidden="true" data-kb-clock />}
+          {clock && (
+            <Clock className={cn("h-3 w-3", appearance === "site" && "mr-1.5")} aria-hidden="true" data-kb-clock />
+          )}
           {text}
         </button>
       </PopoverTrigger>
@@ -195,10 +213,11 @@ interface KbTextLabelProps {
   doc: KbDocument;
   kind: KbLabelKind;
   text: string;
+  appearance?: "app" | "site";
 }
 
 /** A document's label with its window: info rows from the document window, its history. */
-export function KbTextLabel({ doc, kind, text }: KbTextLabelProps) {
+export function KbTextLabel({ doc, kind, text, appearance = "app" }: KbTextLabelProps) {
   const sp = useKbSpFullText();
   const view = useKbDocumentView(doc, { spFullText: sp.data });
   const rows = (view?.rows ?? []).filter((row) => !row.badge).map(({ key, label, value }) => ({ key, label, value }));
@@ -211,6 +230,7 @@ export function KbTextLabel({ doc, kind, text }: KbTextLabelProps) {
       history={{ kind: "doc", slug: doc.slug }}
       appliedList={doc.appliedAmendments.length ? amendmentList(doc.appliedAmendments) : null}
       pending={kind === "checking" ? doc.pendingAmendments : []}
+      appearance={appearance}
     />
   );
 }

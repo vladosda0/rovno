@@ -9,6 +9,8 @@ import { faqJsonLdFromDoc } from "./faqConfig.mjs";
 import type { BlogPostAuthor, BlogPostWithAuthor } from "./types";
 
 export const BLOG_TITLE = "Блог Ровно";
+/** The blog's step in visible breadcrumbs and BreadcrumbList (site-redesign slice 2). */
+export const BLOG_CRUMB = "Блог";
 
 const PUBLISHER = {
   "@type": "Organization",
@@ -44,7 +46,7 @@ export interface BreadcrumbEntry {
 export function articleBreadcrumbTrail(post: BlogPostWithAuthor): BreadcrumbEntry[] {
   return [
     { name: "Главная", path: "/" },
-    { name: BLOG_TITLE, path: "/blog/" },
+    { name: BLOG_CRUMB, path: "/blog/" },
     { name: post.title, path: blogPostPath(post.slug) },
   ];
 }
@@ -113,7 +115,7 @@ export function tagPagePath(slug: string): string {
 export function tagBreadcrumbTrail(tagName: string, slug: string): BreadcrumbEntry[] {
   return [
     { name: "Главная", path: "/" },
-    { name: BLOG_TITLE, path: "/blog/" },
+    { name: BLOG_CRUMB, path: "/blog/" },
     { name: `#${tagName}`, path: tagPagePath(slug) },
   ];
 }
@@ -156,8 +158,16 @@ export function tagPageJsonLd(
   return [collection, breadcrumbs];
 }
 
-export function blogIndexJsonLd(posts: BlogPostWithAuthor[]): object {
-  return {
+/** «Главная / Блог», the visible trail of /blog/ and its BreadcrumbList. */
+export function blogIndexBreadcrumbTrail(): BreadcrumbEntry[] {
+  return [
+    { name: "Главная", path: "/" },
+    { name: BLOG_CRUMB, path: "/blog/" },
+  ];
+}
+
+export function blogIndexJsonLd(posts: BlogPostWithAuthor[]): object[] {
+  const blog = {
     "@context": "https://schema.org",
     "@type": "Blog",
     name: BLOG_TITLE,
@@ -171,4 +181,15 @@ export function blogIndexJsonLd(posts: BlogPostWithAuthor[]): object {
       datePublished: post.published_at ?? undefined,
     })),
   };
+  const breadcrumbs = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: blogIndexBreadcrumbTrail().map((entry, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: entry.name,
+      item: entry.path === "/" ? SITE_ORIGIN : `${SITE_ORIGIN}${entry.path}`,
+    })),
+  };
+  return [blog, breadcrumbs];
 }

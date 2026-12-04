@@ -2,7 +2,7 @@
 // renderPublicPage is the same React tree the browser renders; the injector is
 // what scripts/prerender-public.mjs writes into dist after `vite build`.
 import { describe, expect, it } from "vitest";
-import { renderPublicPage } from "@/ssr/public-pages";
+import { KB_CHROME_SHELLS, renderBlogIndex, renderPublicPage, renderSiteChrome } from "@/ssr/public-pages";
 import {
   injectPublicPage,
   normalizeRoute,
@@ -178,5 +178,31 @@ describe("public pages JSON-LD and link card (1.3)", () => {
     expect(html).toContain('<meta property="og:image:width" content="1200" />');
     expect(html).toContain('<meta property="og:image:height" content="630" />');
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+  });
+});
+
+// site-redesign 2.9: the knowledge base keeps its bodies as string templates,
+// but its header, footer and closing call to action are these components.
+describe("site chrome for the knowledge base (2.9)", () => {
+  it.each(KB_CHROME_SHELLS)("%s: header before the body, footer after it, an anonymous visitor's buttons", (shell) => {
+    const chrome = renderSiteChrome(shell);
+    expect(chrome.before.startsWith(`<div class="rv-site"><div class="landing-shell ${shell}" id="top"><header class="site-header"`)).toBe(true);
+    expect(chrome.before.endsWith("</header>")).toBe(true);
+    expect(chrome.after.startsWith('<footer class="landing-footer" id="footer">')).toBe(true);
+    expect(chrome.after.endsWith("</div>")).toBe(true);
+    expect(chrome.before).toContain('href="/auth/login"');
+    expect(chrome.before).toContain(">Войти<");
+    expect(chrome.finalCta.startsWith('<section class="final-cta" id="start"')).toBe(true);
+    expect(chrome.finalCta).toContain('href="/auth/signup"');
+    expect(`${chrome.before}${chrome.after}`).not.toContain("@@rv-site-chrome-body@@");
+  });
+
+  it("is the same chrome the blog pages wear, around any body", () => {
+    const chrome = renderSiteChrome("blog-index-shell");
+    const blog = renderBlogIndex([]);
+    expect(blog.startsWith(chrome.before)).toBe(true);
+    expect(blog.endsWith(chrome.after)).toBe(true);
+    // The header and footer read no location: one render serves every /baza/ page.
+    expect(renderSiteChrome("blog-index-shell", "/baza/razdel/sp/")).toEqual(chrome);
   });
 });

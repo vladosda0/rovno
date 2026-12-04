@@ -24,19 +24,20 @@ const TOC_TITLE = "Содержание";
 
 /**
  * Element ids the app looks up by name (seo.ts, index.html, the prerenderer's
- * inlined data scripts). A heading id shares the document's id namespace, so a
- * section titled "Rv jsonld" would slugify onto one of these and hijack the
+ * inlined data scripts) or the public site page owns. A heading id shares the
+ * document's id namespace, so a section titled "Rv jsonld" would slugify onto one of these and hijack the
  * getElementById that owns it (DOM clobbering).
  *
  * This pass runs AFTER DOMPurify, so DOMPurify's own SANITIZE_DOM check never
  * sees these ids. This list is the only guard.
  */
-// The real ids as they appear in the DOM. `root` and `rv-jsonld` are the only
-// two a heading slug can actually collide with; the inlined data scripts use
-// __BLOG_POST_DATA__ / __BLOG_LIST_DATA__, which slugifyTitle can never emit
-// (no underscores, no uppercase) — kept here so the list names the true set.
+// The real ids as they appear in the DOM: the app shell and inlined data
+// scripts, and the ids the site pages own (SitePage, BlogPostView,
+// BlogIndexView, SiteHeader, SiteFooter, SiteFinalCta).
 const RESERVED_IDS = new Set([
   "root", "rv-jsonld", "__BLOG_POST_DATA__", "__BLOG_LIST_DATA__",
+  "top", "main-content", "article-title", "article-related-title", "blog-index-title",
+  "mobile-navigation", "start", "final-cta-title", "footer", "footer-requisites",
 ]);
 
 function escapeHtml(value) {
@@ -78,7 +79,9 @@ export function annotateHeadings(root) {
   return toc;
 }
 
-/** Visible TOC. Only h2 sections — h3s stay anchored but off the list. */
+/** Visible TOC. Only h2 sections — h3s stay anchored but off the list.
+ *  Two class sets: rv-toc for the old look (the draft preview by link),
+ *  site-toc for the new site's «Содержание» (site-redesign 2.6). */
 export function tocHtml(toc) {
   const items = toc
     .filter((entry) => entry.level === 2)
@@ -86,8 +89,8 @@ export function tocHtml(toc) {
     .join("");
   if (!items) return "";
   return (
-    `<nav class="rv-toc" aria-label="${TOC_TITLE}">` +
-    `<p class="rv-toc__title">${TOC_TITLE}</p>` +
+    `<nav class="rv-toc site-toc site-toc--counted" aria-label="${TOC_TITLE}">` +
+    `<p class="rv-toc__title site-toc-title">${TOC_TITLE}</p>` +
     `<ol>${items}</ol>` +
     `</nav>`
   );

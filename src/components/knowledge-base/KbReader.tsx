@@ -6,6 +6,13 @@
 // the «recognised from a scan» line (frame 8), the «not in force» plate
 // (frame 5), the contents, search in the document (frame 2a) and the clauses
 // with their own link (frame 3) and the «Пункт изменён» note (frame 4).
+//
+// The guest page draws the same reader in the new site look «в виде статьи»
+// (site-redesign 2.11, approved mockup): the title in the article column, the
+// label and the edition as plaques, «Оглавление» as a folded site-toc block,
+// «Поиск по документу» as the site's field and the text in a 791 px column.
+// Behaviour (search, contents jumps, #p-… links, copy links) is shared; only
+// the markup differs, so the in-app page keeps its look.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,6 +33,7 @@ import {
   kbTableCell,
   type KbTableCellValue,
   kbClauseUrl,
+  kbEditionLine,
   kbEditionNote,
   kbHighlight,
   kbIsLawAnchor,
@@ -47,11 +55,23 @@ interface KbReaderProps {
   clauses: KbClause[];
   /** First source button (official first), as in the document window. */
   source: KbSourceButton | null;
-  /** "app": contents on the left from md up; "guest": contents as a dropdown, like the phone. */
+  /** "app": the product's reader inside «Документы»; "guest": the public page in the new site look. */
   variant: "app" | "guest";
-  /** Rendered between the header and the text (the guest page's «Спросить Шурика»). */
+  /** Rendered between the header and the text (the page's «Спросить Шурика» and «Следить за изменениями»). */
   headerExtra?: React.ReactNode;
 }
+
+/** Site look: the clause a link or a match points at, an orange bar on the left (mockup frame 3). */
+const SITE_TARGET: React.CSSProperties = {
+  boxShadow: "inset 3px 0 0 var(--orange)",
+  background: "var(--blue-6)",
+  borderRadius: 8,
+  paddingLeft: 16,
+};
+/** Site look: every anchored block lands under the sticky site header, like `.kb-text p`. */
+const SITE_ANCHOR: React.CSSProperties = { scrollMarginTop: 104 };
+const SITE_MUTED = "rgb(28 85 171 / 72%)";
+const SITE_RULE = "1px solid rgb(28 85 171 / 12%)";
 
 function scrollToAnchor(anchor: string) {
   const el = document.getElementById(anchor);
@@ -60,6 +80,7 @@ function scrollToAnchor(anchor: string) {
 
 export function KbReader({ doc, clauses, source, variant, headerExtra }: KbReaderProps) {
   const { t } = useTranslation();
+  const site = variant === "guest";
   const tr = (key: string, vars?: Record<string, unknown>) => t(key, vars) as string;
   const label = kbTextLabel(doc, tr);
   const copyNotice = kbCopyNotice(doc, tr);
@@ -135,7 +156,20 @@ export function KbReader({ doc, clauses, source, variant, headerExtra }: KbReade
     if (!own.length) return text;
     return kbHighlight(text, own, currentIndex).map((piece, i) =>
       piece.hit ? (
-        <mark key={i} className={cn("rounded-sm px-0.5", piece.current ? "bg-accent/40" : "bg-accent/15")}>
+        <mark
+          key={i}
+          className={site ? undefined : cn("rounded-sm px-0.5", piece.current ? "bg-accent/40" : "bg-accent/15")}
+          style={
+            site
+              ? {
+                  background: piece.current ? "rgb(238 122 83 / 40%)" : "rgb(238 122 83 / 16%)",
+                  color: "inherit",
+                  borderRadius: 2,
+                  padding: "0 2px",
+                }
+              : undefined
+          }
+        >
           {piece.text}
         </mark>
       ) : (
@@ -146,7 +180,32 @@ export function KbReader({ doc, clauses, source, variant, headerExtra }: KbReade
 
   // A table in the official text (step 9.3; show 9.2в, frame 3): cells with their spans,
   // a wide one scrolls sideways inside its frame and the page stays put.
-  const tableBlock = (rows: KbTableCellValue[][], key: string) => (
+  const tableBlock = (rows: KbTableCellValue[][], key: string) =>
+    site ? (
+      <div key={key} className="overflow-x-auto" style={{ borderRadius: 16, background: "var(--blue-6)" }} data-kb-table>
+        <table style={{ minWidth: "100%", borderCollapse: "collapse", font: "400 16px/24px var(--font-body)", overflowWrap: "normal" }}>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={i}>
+                {row.map((cell, j) => {
+                  const { t: text, c, r } = kbTableCell(cell);
+                  return (
+                    <td
+                      key={j}
+                      colSpan={c > 1 ? c : undefined}
+                      rowSpan={r > 1 ? r : undefined}
+                      style={{ padding: "8px 12px", verticalAlign: "top", borderTop: i > 0 ? SITE_RULE : undefined, borderLeft: j > 0 ? SITE_RULE : undefined }}
+                    >
+                      {text}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    ) : (
     <div key={key} className="my-2 overflow-x-auto rounded-md border border-border" data-kb-table>
       <table className="min-w-full border-collapse text-caption text-foreground [border-style:hidden]">
         <tbody>
@@ -275,6 +334,279 @@ export function KbReader({ doc, clauses, source, variant, headerExtra }: KbReade
   );
 
   const since = formatKbDate(doc.docStatusSince);
+
+  if (site) {
+    const edition = kbEditionLine(doc, tr);
+    const siteTocItems = (entries: KbTocEntry[]) =>
+      entries.map((entry) => {
+        const active = entry.anchor === (entry.level > 1 && kbIsLawAnchor(entry.anchor) ? article : section);
+        return (
+          <li key={entry.anchor} style={entry.level > 1 ? { paddingLeft: 20, color: SITE_MUTED } : undefined}>
+            <a
+              href={`#${entry.anchor}`}
+              aria-current={active ? "location" : undefined}
+              style={active ? { fontWeight: 500, color: "var(--blue)" } : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                // Fold the contents first and scroll after the commit: measured
+                // with the list open, the target would move up by its height.
+                setTocOpen(false);
+                requestAnimationFrame(() => go(entry.anchor));
+              }}
+            >
+              {entry.label}
+            </a>
+          </li>
+        );
+      });
+
+    const numberButton = (c: KbClause) =>
+      !c.heading && c.number ? (
+        <button
+          type="button"
+          onClick={() => void copyLink(c.anchor)}
+          title={t("home.knowledgeBase.reader.copyLink")}
+          aria-label={`${c.number.replace(/\.$/, "")}. ${t("home.knowledgeBase.reader.copyLink")}`}
+          className="mr-1.5 inline-flex items-center gap-0.5 font-bold"
+          style={{ color: "inherit" }}
+        >
+          {c.number}
+          <Link2 className="h-3 w-3 opacity-0 transition group-hover:opacity-100" aria-hidden="true" />
+        </button>
+      ) : null;
+
+    const siteClause = (c: KbClause, i: number) => {
+      const isTarget = c.anchor === highlighted;
+      const place: React.CSSProperties = { ...SITE_ANCHOR, ...(isTarget ? SITE_TARGET : {}) };
+      const isSection = c.level === 1 || !c.number || !/^\d/.test(c.number);
+      const law = kbIsLawAnchor(c.anchor);
+      const { text, note, noteStart } = kbEditionNote(c);
+      const noteLine = note && (
+        <p className="kb-note" data-kb-edition-note>
+          {renderText(note, c.anchor, "body", noteStart)}
+        </p>
+      );
+      const numbered = c.number && /^\d/.test(c.number) ? `${c.number} ` : "";
+      if (c.anchor === "gl-sig") {
+        return (
+          <div
+            key={c.anchor}
+            id={c.anchor}
+            className="kb-note"
+            style={{ ...place, marginTop: 16, paddingTop: 12, borderTop: SITE_RULE }}
+            data-kb-law-signature
+          >
+            {bodyBlocks(c.body, c.anchor, "whitespace-pre-line")}
+          </div>
+        );
+      }
+      if (c.anchor === "gl-pre") {
+        return (
+          <div key={c.anchor} id={c.anchor} className="flex flex-col gap-2" style={place} data-kb-law-preamble>
+            {bodyBlocks(text, c.anchor, "whitespace-pre-line")}
+            {noteLine}
+          </div>
+        );
+      }
+      // A law's section and chapter are quiet captions, the article the heading (slice 9, frame 1).
+      if (law && c.level <= 2 && c.heading) {
+        const paragraph = /-pg-/.test(c.anchor);
+        const Tag = c.level === 1 ? "h2" : "h3";
+        return (
+          <div key={c.anchor} id={c.anchor} className="flex flex-col gap-2" style={place}>
+            <Tag style={{ font: "inherit" }}>
+              <strong style={c.level === 1 && !paragraph ? { fontSize: 16, color: SITE_MUTED } : undefined}>
+                {renderText(c.heading, c.anchor, "heading")}
+              </strong>
+            </Tag>
+            {text && bodyBlocks(text, c.anchor, "whitespace-pre-line")}
+            {noteLine}
+          </div>
+        );
+      }
+      // A heading without a body: the mockup's bold line, kept a real heading for screen readers.
+      if (c.heading && !c.body) {
+        const Tag = isSection ? "h2" : "h3";
+        return (
+          <Tag key={c.anchor} id={c.anchor} style={{ ...place, font: "inherit" }}>
+            <strong>
+              {numbered}
+              {renderText(c.heading, c.anchor, "heading")}
+            </strong>
+          </Tag>
+        );
+      }
+      const noteCaption =
+        law && kbIsLawNote(c.anchor) && !kbIsLawNote(clauses[i - 1]?.anchor) ? (
+          <p className="kb-note" style={{ fontWeight: 500 }} data-kb-law-note-caption>
+            {t(/-pr-\d/.test(c.anchor) ? "home.knowledgeBase.reader.lawNoteMany" : "home.knowledgeBase.reader.lawNoteOne")}
+          </p>
+        ) : null;
+      const bodyClass = law ? "whitespace-pre-line" : undefined;
+      const pieces = kbBodyPieces(text);
+      const [firstText, ...restPieces] =
+        pieces[0]?.kind === "text" ? (pieces as [{ kind: "text"; text: string; offset: number }, ...typeof pieces]) : [{ kind: "text" as const, text: "", offset: 0 }, ...pieces];
+      // A <div>, not a <section>: the site gives every section 96 px of bottom padding.
+      return (
+        <div key={c.anchor} id={c.anchor} className="group flex flex-col gap-2" style={place} data-kb-clause>
+          {noteCaption}
+          {c.heading && (
+            <strong>
+              {numbered}
+              {renderText(c.heading, c.anchor, "heading")}
+            </strong>
+          )}
+          <p className={bodyClass}>
+            {numberButton(c)}
+            {renderText(firstText.text, c.anchor, "body", firstText.offset)}
+          </p>
+          {restPieces.map((piece) =>
+            piece.kind === "table" ? (
+              tableBlock(piece.rows, `${c.anchor}-t${piece.offset}`)
+            ) : (
+              <p key={`${c.anchor}-p${piece.offset}`} className={bodyClass}>
+                {renderText(piece.text, c.anchor, "body", piece.offset)}
+              </p>
+            ),
+          )}
+          {noteLine}
+          {c.amendments.length > 0 && (
+            <p className="kb-note">{t("home.knowledgeBase.reader.amended", { no: c.amendments[c.amendments.length - 1] })}</p>
+          )}
+        </div>
+      );
+    };
+
+    return (
+      <article aria-labelledby="kb-doc-title">
+        <header className="article-intro kb-intro">
+          <div className="flex items-start gap-3">
+            <h1 id="kb-doc-title">{kbHeading(doc)}</h1>
+            {source && (
+              <a
+                href={source.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={source.label}
+                title={source.label}
+                className="mt-3 shrink-0"
+                style={{ color: SITE_MUTED }}
+                data-kb-source-icon
+              >
+                <ExternalLink className="h-5 w-5" aria-hidden="true" />
+              </a>
+            )}
+          </div>
+          {(label || edition) && (
+            <div className="article-labels">
+              {label && <KbTextLabel doc={doc} kind={label.kind} text={label.text} appearance="site" />}
+              {edition && <span>{edition}</span>}
+            </div>
+          )}
+          {doc.recognizedFromScan && doc.textLabel !== "copy" && (
+            <p className="kb-note">
+              {t(
+                doc.textLabel === "verified"
+                  ? "home.knowledgeBase.reader.scannedVerified"
+                  : "home.knowledgeBase.reader.scannedChecking",
+              )}{" "}
+              {doc.textPdfUrl ? (
+                <a href={doc.textPdfUrl} target="_blank" rel="noopener noreferrer">
+                  {t("home.knowledgeBase.reader.scannedLink")}
+                </a>
+              ) : (
+                t("home.knowledgeBase.reader.scannedLink")
+              )}
+              .
+            </p>
+          )}
+        </header>
+        <div className="kb-doc">
+          {copyNotice && (
+            <p className="kb-note" data-kb-copy-notice>
+              {copyNotice}
+            </p>
+          )}
+          {doc.docStatus !== "active" && (
+            <p className="kb-note" role="note">
+              {since ? t("home.knowledgeBase.reader.inactiveSince", { date: since }) : t("home.knowledgeBase.reader.inactive")}
+              {replacement.data && (
+                <>
+                  {" "}
+                  {t("home.knowledgeBase.reader.replacedBy")}{" "}
+                  <a href={kbDocPath(replacement.data.slug)}>{kbHeading(replacement.data)}</a>
+                </>
+              )}
+            </p>
+          )}
+          {headerExtra && <div className="kb-actions">{headerExtra}</div>}
+          <details className="site-toc kb-toc" open={tocOpen} onToggle={(e) => setTocOpen(e.currentTarget.open)}>
+            <summary>
+              {sectionEntry
+                ? t("home.knowledgeBase.reader.tocCurrent", { section: sectionEntry.label })
+                : t("home.knowledgeBase.reader.toc")}
+            </summary>
+            <ol>{siteTocItems(toc.main)}</ol>
+            {toc.back.length > 0 && (
+              <>
+                <p className="site-toc-title">{t("home.knowledgeBase.reader.appendices")}</p>
+                <ol style={{ marginTop: 0 }}>{siteTocItems(toc.back)}</ol>
+              </>
+            )}
+          </details>
+          <div className="kb-search">
+            <label className="kb-search-field">
+            <Search className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("home.knowledgeBase.reader.search")}
+              aria-label={t("home.knowledgeBase.reader.search")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && matches.length) {
+                  e.preventDefault();
+                  setCurrent((c) => (c + (e.shiftKey ? matches.length - 1 : 1)) % matches.length);
+                }
+              }}
+            />
+            </label>
+            {query.trim().length >= 2 && (
+              <>
+                <span className="whitespace-nowrap" style={{ fontSize: 14 }} aria-live="polite">
+                  {t("home.knowledgeBase.reader.searchCount", {
+                    current: matches.length ? currentIndex + 1 : 0,
+                    total: matches.length,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center disabled:opacity-40"
+                  style={{ color: "var(--blue)" }}
+                  disabled={!matches.length}
+                  aria-label={t("home.knowledgeBase.reader.prevMatch")}
+                  onClick={() => setCurrent((c) => (c + matches.length - 1) % matches.length)}
+                >
+                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center disabled:opacity-40"
+                  style={{ color: "var(--blue)" }}
+                  disabled={!matches.length}
+                  aria-label={t("home.knowledgeBase.reader.nextMatch")}
+                  onClick={() => setCurrent((c) => (c + 1) % matches.length)}
+                >
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </div>
+          <div className="kb-text">{clauses.map(siteClause)}</div>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <div className="space-y-4">

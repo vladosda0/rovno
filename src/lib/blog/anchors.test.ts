@@ -42,9 +42,14 @@ describe("withHeadingAnchors", () => {
 
   it("prepends a TOC once the article has enough sections", () => {
     const { html } = withHeadingAnchors(threeSections);
-    expect(html).toContain('<nav class="rv-toc"');
+    expect(html).toContain('<nav class="rv-toc site-toc site-toc--counted"');
     expect(html).toContain('<a href="#pervyy">Первый</a>');
     expect(html.indexOf("rv-toc")).toBeLessThan(html.indexOf("<h2"));
+  });
+
+  it("never takes an id the site page around the article owns (site-redesign slice 2)", () => {
+    const { toc } = withHeadingAnchors(H2("Топ") + H2("Старт") + H2("Main content") + H2("Footer"));
+    expect(toc.map((e) => e.id)).toEqual(["top-2", "start-2", "main-content-2", "footer-2"]);
   });
 
   it("omits the TOC for a short article", () => {

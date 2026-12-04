@@ -6,6 +6,7 @@ import { PLANS } from "@/data/plans";
 import { planDisplayName } from "@/data/plan-labels";
 import { BILLING_ENABLED } from "@/lib/billing";
 import { SiteButtonLink } from "./SiteButton";
+import { SiteBlogCard, type SiteBlogPost } from "./SiteBlogCard";
 import { DEMO_PATH, type SiteCta } from "./site-links";
 
 export function SiteHero({ cta }: { cta: SiteCta }) {
@@ -406,19 +407,7 @@ export function SiteFaq() {
   );
 }
 
-export interface SiteBlogPost {
-  readonly slug: string;
-  readonly title: string;
-  readonly excerpt?: string | null;
-  readonly subtitle?: string | null;
-  readonly cover_image_url?: string | null;
-  readonly published_at?: string | null;
-  readonly reading_time_minutes?: number | null;
-}
-
-function formatPostDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Moscow" }).replace(/\s*г\.$/, "");
-}
+export type { SiteBlogPost };
 
 /** Three latest articles from blog_posts; nothing while there are none. */
 export function SiteBlog({ posts }: { posts: readonly SiteBlogPost[] }) {
@@ -435,32 +424,9 @@ export function SiteBlog({ posts }: { posts: readonly SiteBlogPost[] }) {
         </div>
       </div>
       <div className="blog-posts" tabIndex={0} role="region" aria-label="Статьи блога, горизонтальная прокрутка">
-        {posts.slice(0, 3).map((post) => {
-          const text = post.excerpt ?? post.subtitle;
-          return (
-            <article className="blog-card" key={post.slug}>
-              <a className="blog-card-link" href={`/blog/${post.slug}/`}>
-                <div className="blog-cover-frame" aria-hidden="true">
-                  {post.cover_image_url ? (
-                    <img className="blog-cover" src={post.cover_image_url} alt="" loading="lazy" style={{ objectFit: "cover" }} />
-                  ) : (
-                    <div className="blog-cover" />
-                  )}
-                </div>
-                <div className="blog-card-copy">
-                  <div className="blog-labels">
-                    {post.published_at && <time dateTime={post.published_at}>{formatPostDate(post.published_at)}</time>}
-                    {post.reading_time_minutes ? <span>{post.reading_time_minutes} мин чтения</span> : null}
-                  </div>
-                  <div className="blog-text">
-                    <h3>{post.title}</h3>
-                    {text && <p>{text}</p>}
-                  </div>
-                </div>
-              </a>
-            </article>
-          );
-        })}
+        {posts.slice(0, 3).map((post) => (
+          <SiteBlogCard key={post.slug} post={post} />
+        ))}
       </div>
     </section>
   );

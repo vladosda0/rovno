@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { normalizeKbFullTextFields } from "@/lib/knowledge-base/kbFullText.mjs";
@@ -30,11 +30,9 @@ vi.mock("@/hooks/use-runtime-auth", () => ({
   useRuntimeAuth: () => ({ status: authStatus, profileId: authStatus === "authenticated" ? "profile-1" : null }),
 }));
 
-// The landing chrome is not under test here; keep the page shell inert.
-vi.mock("@/components/blog/BlogShell", () => ({
-  BlogShell: ({ children }: { children: React.ReactNode }) => <div data-testid="shell">{children}</div>,
-  useLandingCta: () => ({ startPath: "/auth/signup", onDemo: () => {}, authStatus: "guest" }),
-}));
+if (typeof Element.prototype.scrollIntoView !== "function") {
+  Element.prototype.scrollIntoView = () => {};
+}
 
 import KbDocumentPage from "@/pages/knowledge-base/KbDocumentPage";
 
@@ -82,10 +80,15 @@ beforeEach(() => {
 describe("KbDocumentPage (/baza/:slug)", () => {
   it("shows the document with breadcrumb, facts and source buttons for a guest", async () => {
     renderAt("/baza/sp-71-13330/");
-    expect(await screen.findByRole("heading", { level: 1, name: "СП 71.13330 · Изоляционные и отделочные покрытия" }))
-      .toBeInTheDocument();
+    const title = await screen.findByRole("heading", { level: 1, name: "СП 71.13330 · Изоляционные и отделочные покрытия" });
+    expect(title).toBeInTheDocument();
+    // The new site look «в виде статьи» (site-redesign 2.11): site chrome, the title in the article intro,
+    // the passport as one plaque of captions and values, the site CTA at the bottom.
+    expect(title.closest(".rv-site .article-shell main.article-main header.article-intro")).not.toBeNull();
+    expect(document.querySelector("dl.kb-facts dt")).toHaveTextContent("Edition");
+    expect(document.querySelector("section.final-cta")).not.toBeNull();
     expect(fetchKbDocumentBySlug).toHaveBeenCalledWith("sp-71-13330");
-    const crumbs = screen.getByRole("navigation", { name: "Навигация по разделам" });
+    const crumbs = screen.getByRole("navigation", { name: "Навигационная цепочка" });
     expect(crumbs).toHaveTextContent("Knowledge base");
     expect(crumbs).toHaveTextContent("Codes of practice (SP)");
     expect(screen.getByText("Свод правил")).toBeInTheDocument();
@@ -94,6 +97,7 @@ describe("KbDocumentPage (/baza/:slug)", () => {
     const source = screen.getByRole("link", { name: "Open on the Ministry of Construction site" });
     expect(source).toHaveAttribute("href", "https://minstroyrf.gov.ru/docs/14844/");
     expect(source).toHaveAttribute("rel", "noopener noreferrer");
+    expect(source).toHaveClass("button", "button--primary");
     expect(document.title).toContain("СП 71.13330");
     const canonical = document.head.querySelector('link[rel="canonical"]');
     expect(canonical?.getAttribute("href")).toBe("https://rovno.ai/baza/sp-71-13330/");
@@ -109,6 +113,8 @@ describe("KbDocumentPage (/baza/:slug)", () => {
     renderAt("/baza/sp-71-13330/");
     const ask = await screen.findByRole("link", { name: "Ask Shurik" });
     expect(ask).toHaveAttribute("href", "/auth/signup");
+    // Next to the source it is the secondary site button (mockup).
+    expect(ask).toHaveClass("button", "button--secondary");
   });
 
   it("does not offer «Спросить Шурика» to a signed-in user", async () => {
@@ -144,8 +150,12 @@ describe("KbDocumentPage (/baza/:slug)", () => {
     renderAt("/baza/sp-71-13330/");
     expect(await screen.findByText("Учет работ ведут в журнале.")).toBeInTheDocument();
     expect(fetchKbClauses).toHaveBeenCalledWith("SP-71");
-    expect(screen.getByRole("textbox", { name: "Search this document" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search this document" }).closest(".kb-search label.kb-search-field")).not.toBeNull();
     expect(screen.getAllByText("Being checked").length).toBeGreaterThan(0);
+    // The label and the edition are plaques under the title.
+    const labels = document.querySelector("header.article-intro .article-labels") as HTMLElement;
+    expect(labels.querySelector(".kb-label.kb-label--checking")).toHaveTextContent("Being checked");
+    expect(labels).toHaveTextContent("2017");
     expect(screen.queryByText("The full text will appear in the base later.")).not.toBeInTheDocument();
   });
 
@@ -159,6 +169,7 @@ describe("KbDocumentPage (/baza/:slug)", () => {
     renderAt("/baza/sp-71-13330/");
     const follow = await screen.findByRole("link", { name: "Follow changes" });
     expect(follow).toHaveAttribute("href", "/auth/signup?next=%2Fbaza%2Fsp-71-13330%2F");
+    expect(follow).toHaveClass("button", "button--transparent");
     const row = follow.parentElement as HTMLElement;
     expect(row).toContainElement(screen.getByRole("link", { name: "Ask Shurik" }));
     expect(row).toContainElement(screen.getByRole("link", { name: "Open on the Ministry of Construction site" }));
@@ -187,5 +198,69 @@ describe("KbDocumentPage (/baza/:slug)", () => {
     renderAt("/baza/sp-71-13330/");
     expect(await screen.findByRole("button", { name: "Follow changes" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Follow changes" })).not.toBeInTheDocument();
+  });
+});
+
+describe("KbDocumentPage reader in the site look (site-redesign 2.11)", () => {
+  const CLAUSES = [
+    { anchor: "p-4", number: "4", level: 1, heading: "Общие положения", body: "", position: 1, amendments: [] },
+    { anchor: "p-4-7", number: "4.7", level: 2, heading: null, body: "Учет работ ведут в журнале.", position: 2, amendments: [] },
+    { anchor: "p-7", number: "7", level: 1, heading: "Отделочные работы", body: "", position: 3, amendments: [] },
+    { anchor: "p-7-1", number: "7.1", level: 2, heading: null, body: "Записи в журнале и в общем журнале.", position: 4, amendments: [2] },
+  ];
+
+  beforeEach(() => {
+    fetchKbDocumentBySlug.mockResolvedValue({ ...SP71, fullTextAvailable: true, textLabel: "verified", textCheckedAt: "2026-10-22" });
+    fetchKbClauses.mockResolvedValue(CLAUSES);
+  });
+
+  afterEach(() => {
+    window.location.hash = "";
+  });
+
+  it("folds «Contents» into a site-toc block whose entries jump to the clause", async () => {
+    renderAt("/baza/sp-71-13330/");
+    await screen.findByText("Учет работ ведут в журнале.");
+    const toc = document.querySelector("details.site-toc.kb-toc") as HTMLDetailsElement;
+    expect(toc.open).toBe(false);
+    expect(within(toc).getByText("Contents")).toBeInTheDocument();
+    fireEvent.click(toc.querySelector("summary")!);
+    // <details> fires "toggle" as a task; let React take the open state.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(toc.open).toBe(true);
+    fireEvent.click(within(toc).getByRole("link", { name: "7 Отделочные работы" }));
+    // The block folds first; the jump happens on the next frame.
+    expect(toc.open).toBe(false);
+    expect(window.location.hash).not.toBe("#p-7");
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(window.location.hash).toBe("#p-7");
+    expect(within(toc).getByText("Contents: 7 Отделочные работы")).toBeInTheDocument();
+    expect(within(toc).getByRole("link", { name: "7 Отделочные работы" })).toHaveAttribute("aria-current", "location");
+  });
+
+  it("searches the document: counts matches and steps between them", async () => {
+    renderAt("/baza/sp-71-13330/");
+    const input = await screen.findByRole("searchbox", { name: "Search this document" });
+    fireEvent.change(input, { target: { value: "журнал" } });
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    expect(document.querySelectorAll(".kb-text mark")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Next match" }));
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByText("3 of 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+  });
+
+  it("opens a #p-… link on its clause, marked, inside the 791 px text column", async () => {
+    window.location.hash = "#p-4-7";
+    renderAt("/baza/sp-71-13330/#p-4-7");
+    await screen.findByText("Учет работ ведут в журнале.");
+    const clause = document.getElementById("p-4-7") as HTMLElement;
+    expect(clause.closest(".kb-doc .kb-text")).not.toBeNull();
+    expect(clause.style.boxShadow).toContain("var(--orange)");
+    expect(document.getElementById("p-7-1")?.style.boxShadow).toBe("");
+    expect(screen.getByRole("button", { name: "4.7. Copy link to this clause" })).toBeInTheDocument();
+    expect(screen.getByText("Clause amended: Amendment No. 2")).toBeInTheDocument();
   });
 });

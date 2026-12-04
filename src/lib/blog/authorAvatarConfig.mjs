@@ -1,7 +1,6 @@
-// Author avatar shapes, shared by the live SPA (components/blog/AuthorByline)
-// and the build-time prerenderer (scripts/prerender-blog.mjs), like the other
-// *Config.mjs modules: the static snapshot and the hydrated page must draw the
-// same avatar.
+// Author avatar shapes, shared by BlogPostView (the public article, also
+// rendered at build time through dist-ssr) and AuthorByline (the draft
+// preview), so both draw the same avatar.
 //
 // The poses of Shurik, the system author, live in /shurik/ (public/shurik/*):
 // full-figure stickers on a transparent background. A round crop cuts them,

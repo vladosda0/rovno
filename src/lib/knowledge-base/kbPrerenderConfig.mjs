@@ -3,6 +3,12 @@
 // is unit-tested (kbPrerender.test.ts). The facts and buttons come from the same
 // buildKbDocumentView the SPA renders, so the static snapshot and the hydrated
 // page say the same thing.
+//
+// Site-redesign 2.9: the bodies are the new `.rv-site` kb-* markup of the
+// approved mockup (tpl-kb-*.html), and the site header, footer and closing call
+// to action around them are React's own (renderSiteChrome in
+// src/ssr/public-pages.tsx), passed in as `chrome`. Without it (no SSR bundle)
+// a page still gets its body inside a bare `.rv-site` shell.
 
 import { buildKbDocumentView, kbDocPath, normalizeKbRow } from "./kbConfig.mjs";
 import {
@@ -17,7 +23,7 @@ import {
   normalizeKbSolution,
   sortKbSolutions,
 } from "./kbSolutions.mjs";
-import { kbBodyPieces, kbCopyNotice, kbEditionLine, kbEditionNote, kbIsLawAnchor, kbIsLawNote, kbTableCell, kbTextLabel, normalizeKbClause } from "./kbFullText.mjs";
+import { kbBodyPieces, kbCopyNotice, kbEditionLine, kbEditionNote, kbIsLawAnchor, kbIsLawNote, kbTableCell, kbTextLabel, kbToc, normalizeKbClause } from "./kbFullText.mjs";
 import { KB_CHANGES_PATH, kbChangeMonths } from "./kbChanges.mjs";
 import {
   KB_INDEX_PATH,
@@ -86,12 +92,41 @@ export function createTranslator(dict) {
   };
 }
 
-function chromeStart() {
-  return `<div class="rv-landing"><header style="padding:24px 48px;border-bottom:1px solid var(--line-blue-soft)"><a href="/" style="display:inline-flex"><img src="/logo.svg" alt="ровно" style="height:52px;width:auto" /></a></header>`;
+/** The two page families of the mockup: lists and hubs, one document or card. */
+export const KB_SHELLS = { list: "blog-index-shell", article: "article-shell" };
+
+/**
+ * One page: the site chrome of its family around `<main>`. `main(finalCta)`
+ * draws the page's <main>, putting the closing call to action last inside it,
+ * as the templates do. `chrome` is { list, article }, each { before, after,
+ * finalCta } from renderSiteChrome; a missing family degrades to a bare shell.
+ */
+function framed(chrome, kind, main) {
+  const c = chrome?.[kind];
+  if (!c) return `<div class="rv-site"><div class="landing-shell ${KB_SHELLS[kind]}" id="top">${main("")}</div></div>`;
+  return `${c.before}${main(c.finalCta ?? "")}${c.after}`;
 }
 
-function chromeEnd() {
-  return `<footer style="padding:48px;background:var(--rv-ink);color:var(--rv-cream);font-family:var(--font-body);font-size:13px"><a href="/" style="color:var(--rv-cream)">rovno.ai</a> — ИИ-супервайзер стройки · <a href="/baza/" style="color:var(--rv-cream)">База знаний</a> · <a href="/blog/" style="color:var(--rv-cream)">Блог</a></footer></div>`;
+/** SiteButtonLink's markup (src/components/site/SiteButton.tsx): the label rolls, the readable copy stays. */
+export function siteButtonHtml(variant, href, label, extra = "") {
+  const text = escapeHtml(label);
+  return `<a href="${escapeHtml(href)}"${extra} class="button button--${variant} button--responsive"><span class="button-label"><span class="button-readable">${text}</span><span class="button-roll" aria-hidden="true"><span>${text}</span><span class="button-roll-copy">${text}</span></span></span></a>`;
+}
+
+/** Sign-up, the guest target of «Спросить Шурика» and «Следить за изменениями» (decision D6). */
+const SIGN_UP_PATH = "/auth/signup";
+
+function askShurikHtml(t, variant) {
+  return siteButtonHtml(variant, SIGN_UP_PATH, t("home.knowledgeBase.askShurik"));
+}
+
+/** KbWatchButton for a guest: sign-up, back to this document after. */
+function watchHtml(t, slug) {
+  return siteButtonHtml("transparent", `${SIGN_UP_PATH}?next=${encodeURIComponent(kbDocPath(slug))}`, t("home.knowledgeBase.watch.follow"));
+}
+
+function labelHtml(label) {
+  return `<span class="kb-label kb-label--${escapeHtml(label.kind)}">${escapeHtml(label.text)}</span>`;
 }
 
 /**
@@ -101,15 +136,22 @@ function chromeEnd() {
  */
 export function kbFullTextHtml(doc, clauses, t) {
   if (!clauses.length) return "";
-  const label = kbTextLabel(doc, t);
-  const edition = kbEditionLine(doc, t);
-  const head = [
-    label ? `<span class="rv-kb-label rv-kb-label--${label.kind}">${escapeHtml(label.text)}</span>` : "",
-    edition ? `<span class="rv-kb-edition">${escapeHtml(edition)}</span>` : "",
-  ].join(" ");
   // Slice 9, frame 5 B: a text from an unofficial copy says so above the text.
   const copy = kbCopyNotice(doc, t);
-  const copyHtml = copy ? `<p class="rv-kb-copy-notice">${escapeHtml(copy)}</p>` : "";
+  const copyHtml = copy ? `<p class="kb-note">${escapeHtml(copy)}</p>` : "";
+  return `${copyHtml}<div class="kb-text">${kbClausesHtml(clauses, t)}</div>`;
+}
+
+/** The label and edition line of a readable text, under its title (tpl-kb-doctext `.article-labels`). */
+export function kbTextLabelsHtml(doc, t) {
+  const label = kbTextLabel(doc, t);
+  const edition = kbEditionLine(doc, t);
+  if (!label && !edition) return "";
+  return `<div class="article-labels">${label ? labelHtml(label) : ""}${edition ? `<span>${escapeHtml(edition)}</span>` : ""}</div>`;
+}
+
+/** Every clause with its anchor (the markup is the one the base wrote before 2.9, byte for byte). */
+export function kbClausesHtml(clauses, t) {
   const number = (c) => (c.number && /^\d/.test(c.number) ? `${escapeHtml(c.number)} ` : "");
   // Slice 9, step 9.3 (show 9.2в, frame 3): a table line is drawn as a table with its spans,
   // in a frame that scrolls sideways so the page does not.
@@ -158,56 +200,95 @@ export function kbFullTextHtml(doc, clauses, t) {
       return blocks(c.body, escapeHtml, ` id="${id}"`, heading);
     })
     .join("");
-  return `<section class="rv-kb-text"><p>${head}</p>${copyHtml}${body}</section>`;
+  return body;
+}
+
+/**
+ * The table of contents of the static page (tpl-kb-doctext `details.site-toc`):
+ * the top-level sections (a law: its chapters), appendices last. A <details>,
+ * so it opens without JS.
+ */
+export function kbTocHtml(clauses, t) {
+  const toc = kbToc(clauses);
+  const top = toc.main.filter((e) => e.level === 1);
+  const entries = [...(top.length ? top : toc.main), ...toc.back].filter((e) => e.label);
+  if (!entries.length) return "";
+  const items = entries.map((e) => `<li><a href="#${escapeHtml(e.anchor)}">${escapeHtml(e.label)}</a></li>`).join("");
+  return `<details class="site-toc kb-toc"><summary>${escapeHtml(t("home.knowledgeBase.reader.toc"))}</summary><ol>${items}</ol></details>`;
+}
+
+/** The search field of the reader; it searches once the SPA has loaded, like the buttons of the snapshot. */
+function kbSearchHtml(t) {
+  const label = escapeHtml(t("home.knowledgeBase.reader.search"));
+  return `<label class="kb-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="${label}" aria-label="${label}"></label>`;
 }
 
 /** The visible trail; the last entry is the current page and not a link. */
-export function kbBreadcrumbsHtml(trail) {
+export function kbBreadcrumbsHtml(trail, className = "blog-breadcrumbs") {
   const last = trail.length - 1;
   const items = trail
     .map((entry, i) =>
-      i === last
+      (i === 0 ? "" : '<li aria-hidden="true">/</li>') +
+      (i === last
         ? `<li><span aria-current="page">${escapeHtml(entry.name)}</span></li>`
-        : `<li><a href="${escapeHtml(entry.path)}">${escapeHtml(entry.name)}</a></li>`,
+        : `<li><a href="${escapeHtml(entry.path)}">${escapeHtml(entry.name)}</a></li>`),
     )
     .join("");
-  return `<nav class="rv-breadcrumbs" aria-label="Навигация по разделам"><ol>${items}</ol></nav>`;
+  return `<nav class="${className}" aria-label="Навигационная цепочка"><ol>${items}</ol></nav>`;
 }
 
-/** Markup for #root, mirroring KbDocumentPage's classes so the blog CSS styles it. */
-export function kbDocumentRootHtml(row, t, { clauses = [], spFullText = true, articleTarget = null } = {}) {
+const ARTICLE_CRUMBS = "blog-breadcrumbs article-breadcrumbs";
+
+/** A list page's <main> (tpl-kb-hub, -folder, -solutions, -changes). */
+function listMainHtml(trail, title, lead, sectionLabel, body, finalCta) {
+  return `<main class="blog-index-main" id="main-content"><section class="blog-index-intro" aria-labelledby="kb-title">${kbBreadcrumbsHtml(trail)}<div class="blog-index-heading"><h1 id="kb-title">${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p></div></section><section class="kb-section" aria-label="${escapeHtml(sectionLabel)}">${body}</section>${finalCta}</main>`;
+}
+
+/**
+ * Markup for #root of /baza/<slug>/ (tpl-kb-doc, tpl-kb-doctext). A readable
+ * document is the reader: title with its label, the guest buttons, contents,
+ * search and the text; the facts and source buttons are for records without a
+ * text, as on the page a person sees.
+ */
+export function kbDocumentRootHtml(row, t, { clauses = [], spFullText = true, articleTarget = null, chrome = null } = {}) {
   const doc = normalizeKbRow(row);
   const view = buildKbDocumentView(doc, t, { spFullText });
-  const fullText = view.readable ? kbFullTextHtml(doc, clauses.map(normalizeKbClause), t) : "";
-  const facts = view.rows.length
-    ? `<dl class="rv-kb-facts">${view.rows
-        .map((r) => `<div class="rv-kb-facts__row"><dt>${escapeHtml(r.label)}</dt><dd>${escapeHtml(r.value)}</dd></div>`)
-        .join("")}</dl>`
-    : "";
-  const fullTextNote = articleTarget
-    ? `<p><a class="rv-btn rv-btn--primary" href="${escapeHtml(`${kbDocPath(articleTarget.slug)}#${articleTarget.anchor}`)}">${escapeHtml(t("home.knowledgeBase.article.readInCode", { code: articleTarget.codeLabel }))}</a></p>`
-    : view.fullTextNote
-    ? `<p style="font-family:var(--font-body);color:var(--rv-blue);font-size:16px;opacity:.72">${escapeHtml(view.fullTextNote)}</p>`
-    : "";
-  const buttons = view.buttons
-    .map(
-      (b, i) =>
-        `<a class="rv-btn ${i === 0 ? "rv-btn--primary" : "rv-btn--secondary"}" href="${escapeHtml(b.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.label)}</a>`,
-    )
-    .join("");
+  const normalized = clauses.map(normalizeKbClause);
+  const reading = view.readable && normalized.length > 0;
+  const title = `<h1 id="kb-doc-title">${escapeHtml(view.heading)}</h1>`;
+  const crumbs = kbBreadcrumbsHtml(kbBreadcrumbTrail(t, { doc }), ARTICLE_CRUMBS);
   // The static snapshot is what a guest from search sees, so it carries the guest
   // CTA (step 1.6); the SPA re-renders #root and drops it for a signed-in user.
-  const askShurik = `<a class="rv-btn rv-btn--primary rv-kb-ask" href="/auth/signup">${escapeHtml(t("home.knowledgeBase.askShurik"))}</a>`;
-  const category = doc.category ? `<p class="rv-article-subtitle">${escapeHtml(doc.category)}</p>` : "";
-  return `${chromeStart()}
-  <main><article class="rv-kb-doc"><section class="rv-section" style="padding:64px 48px 96px">
-    ${kbBreadcrumbsHtml(kbBreadcrumbTrail(t, { doc }))}
-    <header class="rv-article-header"><h1 class="rv-article-title">${escapeHtml(view.heading)}</h1>${category}</header>
-    ${facts}${fullTextNote}
-    <div class="rv-kb-actions">${buttons}${askShurik}</div>
-    ${fullText}
-  </section></article></main>
-  ${chromeEnd()}`;
+  let header;
+  let body;
+  if (reading) {
+    // The official source stays a plain link for crawlers (the React reader shows it as an icon by the title).
+    const source = view.buttons[0]
+      ? `<p class="kb-note"><a href="${escapeHtml(view.buttons[0].href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(view.buttons[0].label)}</a></p>`
+      : "";
+    header = `<header class="article-intro kb-intro">${title}${kbTextLabelsHtml(doc, t)}${source}</header>`;
+    body = `<div class="kb-actions">${askShurikHtml(t, "primary")}${watchHtml(t, doc.slug)}</div>${kbTocHtml(normalized, t)}${kbSearchHtml(t)}${kbFullTextHtml(doc, normalized, t)}`;
+  } else {
+    const category = doc.category ? `<p>${escapeHtml(doc.category)}</p>` : "";
+    header = `<header class="article-intro kb-intro">${title}${category}</header>`;
+    const facts = view.rows.length
+      ? `<dl class="kb-facts">${view.rows.map((r) => `<dt>${escapeHtml(r.label)}</dt><dd>${escapeHtml(r.value)}</dd>`).join("")}</dl>`
+      : "";
+    const note = articleTarget
+      ? `<p class="kb-note"><a href="${escapeHtml(`${kbDocPath(articleTarget.slug)}#${articleTarget.anchor}`)}">${escapeHtml(t("home.knowledgeBase.article.readInCode", { code: articleTarget.codeLabel }))}</a></p>`
+      : view.fullTextNote
+      ? `<p class="kb-note">${escapeHtml(view.fullTextNote)}</p>`
+      : "";
+    const sources = view.buttons
+      .map((b, i) => siteButtonHtml(i === 0 ? "primary" : "secondary", b.href, b.label, ' target="_blank" rel="noopener noreferrer"'))
+      .join("");
+    body = `${facts}${note}<div class="kb-actions">${sources}${askShurikHtml(t, sources ? "secondary" : "primary")}${watchHtml(t, doc.slug)}</div>`;
+  }
+  return framed(
+    chrome,
+    "article",
+    (cta) => `<main class="article-main" id="main-content">${crumbs}<article aria-labelledby="kb-doc-title">${header}<div class="kb-doc">${body}</div></article>${cta}</main>`,
+  );
 }
 
 /** Drop canonical/og:url from the app shell (prerender-blog stamps the landing one). */
@@ -279,34 +360,23 @@ export function kbPageHtml(template, row, t, cssAssets = [], fullText = {}) {
   return html;
 }
 
-const H1 = 'style="font-family:var(--font-display);font-size:56px;line-height:1;letter-spacing:-0.03em;color:var(--rv-blue);margin:16px 0 0"';
-const LEAD = 'style="font-family:var(--font-body);font-size:18px;color:var(--rv-blue);opacity:.8;margin-top:12px"';
-
-/** /baza/: every folder with its count and description, each a link. */
-export function kbIndexRootHtml(counts, t, solutionsCount = 0) {
+/** /baza/: «Решения» and every folder as a tile with its description and count (tpl-kb-hub). */
+export function kbIndexRootHtml(counts, t, solutionsCount = 0, chrome = null) {
   const items = kbIndexItems(counts, t);
   const total = items.reduce((n, i) => n + i.count, 0);
   const solutions = kbSolutionsIndexItem(solutionsCount, t);
-  const solutionsLine = solutions
-    ? `<li class="rv-kb-folder"><a href="${escapeHtml(solutions.path)}"><strong>${escapeHtml(solutions.name)}</strong></a><span>${escapeHtml(solutions.description)} · ${escapeHtml(solutionsCountText(t, solutions.count))}</span></li>`
-    : "";
-  const list = solutionsLine + items
-    .map(
-      (i) =>
-        `<li class="rv-kb-folder"><a href="${escapeHtml(i.path)}"><strong>${escapeHtml(i.name)}</strong></a><span>${escapeHtml(i.description)} · ${escapeHtml(documentsCountText(t, i.count))}</span></li>`,
-    )
-    .join("");
-  return `${chromeStart()}
-  <main><section class="rv-section rv-kb-hub" style="padding:64px 48px 96px">
-    ${kbBreadcrumbsHtml(kbBreadcrumbTrail(t))}
-    <h1 ${H1}>${escapeHtml(t("home.knowledgeBase.title"))}</h1>
-    <p ${LEAD}>${escapeHtml(t(solutions ? "home.knowledgeBase.subtitleWithSolutions" : "home.knowledgeBase.subtitle"))} ${escapeHtml(t("home.knowledgeBase.public.total", { count: total }))}</p>
-    <ul class="rv-kb-folders">${list}</ul>
-  </section></main>
-  ${chromeEnd()}`;
+  const tile = (path, name, line) =>
+    `<a class="kb-tile" href="${escapeHtml(path)}"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(line)}</span></a>`;
+  const tiles =
+    (solutions ? tile(solutions.path, solutions.name, `${solutions.description} · ${solutionsCountText(t, solutions.count)}`) : "") +
+    items.map((i) => tile(i.path, i.name, `${i.description} · ${documentsCountText(t, i.count)}`)).join("");
+  const lead = `${t(solutions ? "home.knowledgeBase.subtitleWithSolutions" : "home.knowledgeBase.subtitle")} ${t("home.knowledgeBase.public.total", { count: total })}`;
+  return framed(chrome, "list", (cta) =>
+    listMainHtml(kbBreadcrumbTrail(t), t("home.knowledgeBase.title"), lead, "Разделы", `<div class="kb-tiles">${tiles}</div>`, cta),
+  );
 }
 
-export function kbIndexPageHtml(template, counts, t, cssAssets = [], solutionsCount = 0) {
+export function kbIndexPageHtml(template, counts, t, cssAssets = [], solutionsCount = 0, chrome = null) {
   const items = kbIndexItems(counts, t);
   const total = items.reduce((n, i) => n + i.count, 0);
   const title = kbIndexTitle();
@@ -320,41 +390,46 @@ export function kbIndexPageHtml(template, counts, t, cssAssets = [], solutionsCo
     jsonLd: kbCollectionJsonLd(t, { items: solutions ? [solutions, ...items] : items, name: title, description }),
     cssAssets,
   });
-  return html.replace(/<div id="root"><\/div>/, () => `<div id="root">${kbIndexRootHtml(counts, t, solutionsCount)}</div>`);
+  return html.replace(/<div id="root"><\/div>/, () => `<div id="root">${kbIndexRootHtml(counts, t, solutionsCount, chrome)}</div>`);
 }
 
 function pagerHtml(folder, page, pages) {
   if (pages <= 1) return "";
   const links = [];
   for (let p = 1; p <= pages; p++) {
-    links.push(p === page ? `<span aria-current="page">${p}</span>` : `<a href="${escapeHtml(kbFolderPath(folder, p))}">${p}</a>`);
+    links.push(
+      p === page
+        ? `<span class="blog-topic" aria-current="page">${p}</span>`
+        : `<a class="blog-topic" href="${escapeHtml(kbFolderPath(folder, p))}">${p}</a>`,
+    );
   }
-  return `<nav class="rv-kb-pager" aria-label="Страницы раздела">${links.join(" ")}</nav>`;
+  return `<nav class="blog-topics kb-pager" aria-label="Страницы раздела">${links.join(" ")}</nav>`;
 }
 
-/** /baza/razdel/<folder>/[<page>/]: the folder's documents as links, with edition or label. */
-export function kbFolderRootHtml(folder, docs, t, { page = 1, pages = 1, total = docs.length, spFullText = true } = {}) {
+/** /baza/razdel/<folder>/[<page>/]: the folder's documents as rows, with edition or label (tpl-kb-folder). */
+export function kbFolderRootHtml(folder, docs, t, { page = 1, pages = 1, total = docs.length, spFullText = true, chrome = null } = {}) {
   const list = docs
     .map((d) => {
       const item = kbFolderItem(d, t, { spFullText });
-      const label = item.label ? `<span class="rv-kb-label rv-kb-label--${item.label.kind}">${escapeHtml(item.label.text)}</span> ` : "";
-      const note = item.note ? `<span>${label}${escapeHtml(item.note)}</span>` : label ? `<span>${label}</span>` : "";
-      return `<li class="rv-kb-doc-item"><a href="${escapeHtml(item.path)}">${escapeHtml(item.name)}</a>${note}</li>`;
+      const label = item.label ? `${labelHtml(item.label)} ` : "";
+      const note = item.note ? `<p>${label}${escapeHtml(item.note)}</p>` : item.label ? `<p>${labelHtml(item.label)}</p>` : "";
+      return `<li class="kb-row"><a href="${escapeHtml(item.path)}">${escapeHtml(item.name)}</a>${note}</li>`;
     })
     .join("");
-  const name = t(`home.knowledgeBase.folders.${folder}.title`);
-  return `${chromeStart()}
-  <main><section class="rv-section rv-kb-hub" style="padding:64px 48px 96px">
-    ${kbBreadcrumbsHtml(kbBreadcrumbTrail(t, { folder }))}
-    <h1 ${H1}>${escapeHtml(name)}</h1>
-    <p ${LEAD}>${escapeHtml(t(`home.knowledgeBase.folders.${folder}.description`))} · ${escapeHtml(documentsCountText(t, total))}</p>
-    <ul class="rv-kb-doc-list">${list}</ul>
-    ${pagerHtml(folder, page, pages)}
-  </section></main>
-  ${chromeEnd()}`;
+  const lead = `${t(`home.knowledgeBase.folders.${folder}.description`)} · ${documentsCountText(t, total)}`;
+  return framed(chrome, "list", (cta) =>
+    listMainHtml(
+      kbBreadcrumbTrail(t, { folder }),
+      t(`home.knowledgeBase.folders.${folder}.title`),
+      lead,
+      "Документы",
+      `<ul class="kb-list">${list}</ul>${pagerHtml(folder, page, pages)}`,
+      cta,
+    ),
+  );
 }
 
-export function kbFolderPageHtml(template, folder, rows, t, { page = 1, pages = 1, total = rows.length, spFullText = true, cssAssets = [] } = {}) {
+export function kbFolderPageHtml(template, folder, rows, t, { page = 1, pages = 1, total = rows.length, spFullText = true, cssAssets = [], chrome = null } = {}) {
   const docs = rows.map(normalizeKbRow);
   const title = kbFolderTitle(folder, t, page);
   const description = kbFolderDescription(folder, t, total);
@@ -369,7 +444,7 @@ export function kbFolderPageHtml(template, folder, rows, t, { page = 1, pages = 
   });
   return html.replace(
     /<div id="root"><\/div>/,
-    () => `<div id="root">${kbFolderRootHtml(folder, docs, t, { page, pages, total, spFullText })}</div>`,
+    () => `<div id="root">${kbFolderRootHtml(folder, docs, t, { page, pages, total, spFullText, chrome })}</div>`,
   );
 }
 
@@ -440,8 +515,7 @@ export function fallbackShellWithoutKbPages(indexHtml, { pagesWritten, fetchFail
 
 // ── «Решения» (slice 4, step 4.7, frame 6) ──────────────────────────────────
 
-const LABEL_VERIFIED = (t, date) =>
-  `<span class="rv-kb-label rv-kb-label--verified">${escapeHtml(t("home.knowledgeBase.checkedOn", { date }))}</span>`;
+const LABEL_VERIFIED = (t, date) => labelHtml({ kind: "verified", text: t("home.knowledgeBase.checkedOn", { date }) });
 
 /**
  * A source chip without JS: <details> opens the quote and the link to the
@@ -455,7 +529,7 @@ function solutionChipsHtml(solution, entry, t) {
           ? `<a href="${escapeHtml(`${kbDocPath(chip.docSlug)}${chip.anchor ? `#${chip.anchor}` : ""}`)}">${escapeHtml(t("home.knowledgeBase.solutions.openClause"))}</a>`
           : "";
       const quotes = chip.quotes.map((quote) => `<blockquote>«…${escapeHtml(quote)}…»</blockquote>`).join("");
-      return `<details class="rv-kb-cite"><summary>${escapeHtml(chip.label)}</summary><p>${escapeHtml(chip.heading)}</p>${quotes}${link}</details>`;
+      return `<details class="kb-cite"><summary>${escapeHtml(chip.label)}</summary><p>${escapeHtml(chip.heading)}</p>${quotes}${link}</details>`;
     })
     .join(" ");
 }
@@ -470,8 +544,10 @@ function whenAttr(entry) {
 /**
  * Every case of the card in the HTML (frame 6): items outside the default case
  * carry `hidden`, the toggles only hide, so a crawler reads the whole card.
+ * Returns the parts of tpl-kb-solution: the labels under the title, and the
+ * card body (guest button, case toggles, sections, the closing notes).
  */
-export function kbSolutionCardHtml(solution, t) {
+export function kbSolutionCardParts(solution, t) {
   const choice = kbDefaultChoice(solution);
   const checked = kbSolutionCheckedDate(solution);
   const docs = kbSolutionDocuments(solution);
@@ -479,25 +555,25 @@ export function kbSolutionCardHtml(solution, t) {
   const hidden = (entry) => (kbItemVisible(entry, choice) ? "" : " hidden");
   const li = (entry) =>
     `<li${whenAttr(entry)}${hidden(entry)}>${escapeHtml(entry.text)}${rec(entry)} ${solutionChipsHtml(solution, entry, t)}</li>`;
-  const section = (key, body) => `<section class="rv-kb-solution__section"><h2>${escapeHtml(t(`home.knowledgeBase.solutions.${key}`))}</h2>${body}</section>`;
+  const section = (key, body) => `<h2>${escapeHtml(t(`home.knowledgeBase.solutions.${key}`))}</h2>${body}`;
 
   const conditions = solution.conditions
     .map(
       (c) =>
-        `<div class="rv-kb-condition" data-condition="${escapeHtml(c.key)}"><span>${escapeHtml(c.label)}</span> ${c.options
+        `<div class="kb-condition" data-condition="${escapeHtml(c.key)}"><p id="kb-cond-${escapeHtml(c.key)}" class="kb-note">${escapeHtml(c.label)}</p><div class="blog-topics" style="margin-top:0" role="group" aria-labelledby="kb-cond-${escapeHtml(c.key)}">${c.options
           .map(
             (o) =>
-              `<button type="button" data-option="${escapeHtml(o.key)}" aria-pressed="${choice[c.key] === o.key}">${escapeHtml(o.label)}</button>`,
+              `<button type="button" class="blog-topic" data-option="${escapeHtml(o.key)}" aria-pressed="${choice[c.key] === o.key}">${escapeHtml(o.label)}</button>`,
           )
-          .join(" ")}</div>`,
+          .join(" ")}</div></div>`,
     )
     .join("");
   const numbers = solution.numbers.length
     ? section(
         "numbers",
-        `<table><thead><tr><th>${escapeHtml(t("home.knowledgeBase.solutions.numbersWhat"))}</th><th>${escapeHtml(
+        `<table><tbody><tr><th scope="col">${escapeHtml(t("home.knowledgeBase.solutions.numbersWhat"))}</th><th scope="col">${escapeHtml(
           t("home.knowledgeBase.solutions.numbersValue"),
-        )}</th><th>${escapeHtml(t("home.knowledgeBase.solutions.numbersSource"))}</th></tr></thead><tbody>${solution.numbers
+        )}</th><th scope="col">${escapeHtml(t("home.knowledgeBase.solutions.numbersSource"))}</th></tr>${solution.numbers
           .map(
             (n) =>
               `<tr${whenAttr(n)}${hidden(n)}><td>${escapeHtml(n.what)}${rec(n)}</td><td>${escapeHtml(n.value)}</td><td>${solutionChipsHtml(solution, n, t)}</td></tr>`,
@@ -506,38 +582,43 @@ export function kbSolutionCardHtml(solution, t) {
       )
     : "";
 
-  return [
-    `<p class="rv-kb-solution__meta">${checked ? LABEL_VERIFIED(t, checked) : ""}${
-      docs.length ? ` <span>${escapeHtml(t("home.knowledgeBase.solutions.documents", { list: docs.join(", ") }))}</span>` : ""
-    }</p>`,
+  const labels =
+    checked || docs.length
+      ? `<div class="article-labels">${checked ? LABEL_VERIFIED(t, checked) : ""}${
+          docs.length ? `<span>${escapeHtml(t("home.knowledgeBase.solutions.documents", { list: docs.join(", ") }))}</span>` : ""
+        }</div>`
+      : "";
+  const body = [
     // The static snapshot is what a guest from search sees: «Спросить Шурика» leads
     // to sign-up, like on the document pages (decision D6).
-    `<div class="rv-kb-actions"><a class="rv-btn rv-btn--primary rv-kb-ask" href="/auth/signup">${escapeHtml(t("home.knowledgeBase.askShurik"))}</a></div>`,
-    solution.summary ? `<p class="rv-article-subtitle">${escapeHtml(solution.summary)}</p>` : "",
-    conditions ? `<div class="rv-kb-conditions">${conditions}</div>` : "",
+    `<div class="kb-actions">${askShurikHtml(t, "primary")}</div>`,
+    conditions ? `<div class="kb-conditions">${conditions}</div>` : "",
+    `<div class="article-body is-flow kb-solution">`,
     solution.steps.length ? section("steps", `<ol>${solution.steps.map(li).join("")}</ol>`) : "",
     solution.divergences.length ? section("divergences", `<ul>${solution.divergences.map(li).join("")}</ul>`) : "",
     numbers,
     solution.acceptance.length ? section("acceptance", `<ul>${solution.acceptance.map(li).join("")}</ul>`) : "",
-    `<footer class="rv-kb-solution__footer">${
-      checked ? `<p>${escapeHtml(t("home.knowledgeBase.solutions.checkedWithSources", { date: checked }))}</p>` : ""
-    }<p>${escapeHtml(t("home.knowledgeBase.solutions.disclaimer"))}</p></footer>`,
+    checked ? `<p class="kb-note">${escapeHtml(t("home.knowledgeBase.solutions.checkedWithSources", { date: checked }))}</p>` : "",
+    `<p class="kb-note">${escapeHtml(t("home.knowledgeBase.solutions.disclaimer"))}</p>`,
+    `</div>`,
   ].join("");
+  return { labels, body };
 }
 
-export function kbSolutionRootHtml(row, t) {
+export function kbSolutionRootHtml(row, t, chrome = null) {
   const solution = normalizeKbSolution(row);
-  return `${chromeStart()}
-  <main><article class="rv-kb-doc rv-kb-solution"><section class="rv-section" style="padding:64px 48px 96px">
-    ${kbBreadcrumbsHtml(kbSolutionsTrail(t, solution))}
-    <header class="rv-article-header"><h1 class="rv-article-title">${escapeHtml(solution.title)}</h1></header>
-    ${kbSolutionCardHtml(solution, t)}
-  </section></article></main>
-  ${chromeEnd()}`;
+  const { labels, body } = kbSolutionCardParts(solution, t);
+  const summary = solution.summary ? `<p>${escapeHtml(solution.summary)}</p>` : "";
+  return framed(
+    chrome,
+    "article",
+    (cta) =>
+      `<main class="article-main" id="main-content">${kbBreadcrumbsHtml(kbSolutionsTrail(t, solution), ARTICLE_CRUMBS)}<article aria-labelledby="kb-sol-title"><header class="article-intro kb-intro"><h1 id="kb-sol-title">${escapeHtml(solution.title)}</h1>${summary}${labels}</header><div class="kb-doc">${body}</div></article>${cta}</main>`,
+  );
 }
 
 /** /baza/resheniya/<slug>/: the whole card, its head and the inlined row for the SPA. */
-export function kbSolutionPageHtml(template, row, t, cssAssets = []) {
+export function kbSolutionPageHtml(template, row, t, cssAssets = [], chrome = null) {
   const solution = normalizeKbSolution(row);
   let html = withKbHead(template, {
     title: kbSolutionTitle(solution),
@@ -547,31 +628,28 @@ export function kbSolutionPageHtml(template, row, t, cssAssets = []) {
     cssAssets,
   });
   const data = `<script type="application/json" id="${KB_SOLUTION_DATA_ID}">${jsonForScriptTag(row)}</script>`;
-  html = html.replace(/<div id="root"><\/div>/, () => `<div id="root">${kbSolutionRootHtml(row, t)}</div>\n    ${data}`);
+  html = html.replace(/<div id="root"><\/div>/, () => `<div id="root">${kbSolutionRootHtml(row, t, chrome)}</div>\n    ${data}`);
   return html;
 }
 
-/** /baza/resheniya/: every published card as a link with its summary and label. */
-export function kbSolutionsRootHtml(rows, t) {
+/** /baza/resheniya/: every published card as a tile with its label and summary (tpl-kb-solutions). */
+export function kbSolutionsRootHtml(rows, t, chrome = null) {
   const solutions = sortKbSolutions(rows.map(normalizeKbSolution));
-  const list = solutions
+  const cards = solutions
     .map((s) => {
       const checked = kbSolutionCheckedDate(s);
-      const meta = [checked ? LABEL_VERIFIED(t, checked) : "", s.summary ? escapeHtml(s.summary) : ""].filter(Boolean).join(" ");
-      return `<li class="rv-kb-doc-item"><a href="${escapeHtml(kbSolutionPath(s.slug))}">${escapeHtml(s.title)}</a>${meta ? `<span>${meta}</span>` : ""}</li>`;
+      return `<a class="kb-sol" href="${escapeHtml(kbSolutionPath(s.slug))}">${checked ? LABEL_VERIFIED(t, checked) : ""}<strong>${escapeHtml(s.title)}</strong>${
+        s.summary ? `<span>${escapeHtml(s.summary)}</span>` : ""
+      }</a>`;
     })
     .join("");
-  return `${chromeStart()}
-  <main><section class="rv-section rv-kb-hub" style="padding:64px 48px 96px">
-    ${kbBreadcrumbsHtml(kbSolutionsTrail(t))}
-    <h1 ${H1}>${escapeHtml(t("home.knowledgeBase.solutions.title"))}</h1>
-    <p ${LEAD}>${escapeHtml(t("home.knowledgeBase.solutions.description"))} · ${escapeHtml(solutionsCountText(t, solutions.length))}</p>
-    <ul class="rv-kb-doc-list">${list}</ul>
-  </section></main>
-  ${chromeEnd()}`;
+  const lead = `${t("home.knowledgeBase.solutions.description")} · ${solutionsCountText(t, solutions.length)}`;
+  return framed(chrome, "list", (cta) =>
+    listMainHtml(kbSolutionsTrail(t), t("home.knowledgeBase.solutions.title"), lead, "Решения", `<div class="kb-sol-grid">${cards}</div>`, cta),
+  );
 }
 
-export function kbSolutionsPageHtml(template, rows, t, cssAssets = []) {
+export function kbSolutionsPageHtml(template, rows, t, cssAssets = [], chrome = null) {
   const solutions = sortKbSolutions(rows.map(normalizeKbSolution));
   const title = kbSolutionsTitle();
   const description = kbSolutionsDescription(t, solutions.length);
@@ -589,7 +667,7 @@ export function kbSolutionsPageHtml(template, rows, t, cssAssets = []) {
     }),
     cssAssets,
   });
-  return html.replace(/<div id="root"><\/div>/, () => `<div id="root">${kbSolutionsRootHtml(rows, t)}</div>`);
+  return html.replace(/<div id="root"><\/div>/, () => `<div id="root">${kbSolutionsRootHtml(rows, t, chrome)}</div>`);
 }
 
 /**
@@ -605,12 +683,12 @@ export function kbUsableSolutionRows(rows) {
  * while no card is published (no empty folder, frame 1). Rows with an unusable
  * slug or no title are skipped like documents.
  */
-export function kbSolutionPages(template, rows, t, cssAssets = []) {
+export function kbSolutionPages(template, rows, t, cssAssets = [], chrome = null) {
   const usable = kbUsableSolutionRows(rows);
   if (!usable.length) return [];
   return [
-    { path: KB_SOLUTIONS_PATH, html: kbSolutionsPageHtml(template, usable, t, cssAssets) },
-    ...usable.map((row) => ({ path: kbSolutionPath(row.slug), html: kbSolutionPageHtml(template, row, t, cssAssets) })),
+    { path: KB_SOLUTIONS_PATH, html: kbSolutionsPageHtml(template, usable, t, cssAssets, chrome) },
+    ...usable.map((row) => ({ path: kbSolutionPath(row.slug), html: kbSolutionPageHtml(template, row, t, cssAssets, chrome) })),
   ];
 }
 
@@ -629,9 +707,6 @@ export function kbSolutionSitemapUrls(rows, today) {
 
 // ── «Что изменилось» (slice 8, step 8.4, frame 5) ───────────────────────────
 
-const MONTH = 'style="font-family:var(--font-body);font-size:16px;font-weight:600;color:var(--rv-blue);opacity:.64;margin:32px 0 8px"';
-const MUTED = 'style="font-family:var(--font-body);font-size:16px;color:var(--rv-blue);opacity:.64"';
-
 function changePartHtml(part) {
   const text = escapeHtml(part.text);
   if (part.doc) return `<a href="${escapeHtml(kbDocPath(part.doc))}">${text}</a>`;
@@ -639,35 +714,30 @@ function changePartHtml(part) {
   return text;
 }
 
-/** /baza/izmeneniya/: the same months and lines as the in-app page, links to the public pages. */
-export function kbChangesRootHtml(rows, t) {
+/** /baza/izmeneniya/: the same months and lines as the in-app page, links to the public pages (tpl-kb-changes). */
+export function kbChangesRootHtml(rows, t, chrome = null) {
   const months = kbChangeMonths(rows, t, "ru");
   const body = months.length
     ? months
         .map(
           (m) =>
-            `<h2 ${MONTH}>${escapeHtml(m.label)}</h2><ul class="rv-kb-doc-list">${m.entries
+            `<h2 class="kb-month">${escapeHtml(m.label)}</h2><ul class="kb-list">${m.entries
               .map(
                 (e) =>
-                  `<li class="rv-kb-doc-item"><span>${escapeHtml(e.date)}</span><p class="rv-kb-change-line">${e.parts.map(changePartHtml).join("")}</p>${
-                    e.note ? `<span>${escapeHtml(e.note)}</span>` : ""
-                  }</li>`,
+                  `<li class="kb-change"><time${e.iso ? ` datetime="${escapeHtml(e.iso)}"` : ""}>${escapeHtml(e.date)}</time><p>${e.parts.map(changePartHtml).join("")}${
+                    e.note ? `<br><span class="kb-note">${escapeHtml(e.note)}</span>` : ""
+                  }</p></li>`,
               )
               .join("")}</ul>`,
         )
         .join("")
-    : `<p ${MUTED}>${escapeHtml(t("home.knowledgeBase.changes.empty"))}</p>`;
-  return `${chromeStart()}
-  <main><section class="rv-section rv-kb-hub" style="padding:64px 48px 96px">
-    ${kbBreadcrumbsHtml(kbChangesTrail(t))}
-    <h1 ${H1}>${escapeHtml(t("home.knowledgeBase.changes.guestTitle"))}</h1>
-    <p ${LEAD}>${escapeHtml(t("home.knowledgeBase.changes.subtitle"))}</p>
-    ${body}
-  </section></main>
-  ${chromeEnd()}`;
+    : `<p class="kb-note">${escapeHtml(t("home.knowledgeBase.changes.empty"))}</p>`;
+  return framed(chrome, "list", (cta) =>
+    listMainHtml(kbChangesTrail(t), t("home.knowledgeBase.changes.guestTitle"), t("home.knowledgeBase.changes.subtitle"), "Изменения", body, cta),
+  );
 }
 
-export function kbChangesPageHtml(template, rows, t, cssAssets = []) {
+export function kbChangesPageHtml(template, rows, t, cssAssets = [], chrome = null) {
   const html = withKbHead(template, {
     title: kbChangesTitle(t),
     description: kbChangesDescription(t),
@@ -676,7 +746,7 @@ export function kbChangesPageHtml(template, rows, t, cssAssets = []) {
     jsonLd: kbChangesJsonLd(t),
     cssAssets,
   });
-  return html.replace(/<div id="root"><\/div>/, () => `<div id="root">${kbChangesRootHtml(rows, t)}</div>`);
+  return html.replace(/<div id="root"><\/div>/, () => `<div id="root">${kbChangesRootHtml(rows, t, chrome)}</div>`);
 }
 
 export function kbChangesSitemapUrls(today) {

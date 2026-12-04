@@ -74,7 +74,7 @@ describe("KbWatchButton (docs-library 8.5, mockup frames 4, 4a, 5a)", () => {
 
   it("on the site sends a guest to sign up and remembers the document", () => {
     __unsafeSetRuntimeAuthStateForTests(GUEST);
-    renderWith(<KbWatchButton slug="sp-29-13330" appearance="site" />);
+    renderWith(<KbWatchButton slug="sp-29-13330" appearance="article" />);
     const link = screen.getByRole("link", { name: "Follow changes" });
     expect(link).toHaveAttribute("href", "/auth/signup?next=%2Fbaza%2Fsp-29-13330%2F");
     fireEvent.click(link);
@@ -90,7 +90,7 @@ describe("KbWatchButton (docs-library 8.5, mockup frames 4, 4a, 5a)", () => {
     renderWith(
       <>
         <KbPendingWatch />
-        <KbWatchButton slug="sp-29-13330" appearance="site" />
+        <KbWatchButton slug="sp-29-13330" appearance="article" />
       </>,
     );
     await waitFor(() => expect(setKbWatch).toHaveBeenCalledWith("sp-29-13330", true));

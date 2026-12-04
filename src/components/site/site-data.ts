@@ -27,7 +27,7 @@ export const SITE_SOCIAL_LINKS: readonly SiteSocialLink[] = [
 export const visibleSocialLinks = (): SiteSocialLink[] =>
   SITE_SOCIAL_LINKS.filter((link) => link.href !== null);
 
-// Same requisites as src/pages/legal/LegalLayout.tsx (ЕГРИП extract).
+// Same requisites as src/pages/legal/Contacts.tsx (ЕГРИП extract).
 export const SITE_REQUISITES = {
   shortName: "ИП Горлов В. А.",
   legalName: "ИП Горлов Владислав Алексеевич",

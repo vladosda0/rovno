@@ -8,6 +8,7 @@ import {
   kbDocumentRootHtml,
   kbChangesPageHtml,
   kbChangesSitemapUrls,
+  kbClausesHtml,
   kbIndexPageHtml,
   kbPageHtml,
   kbSolutionPages,
@@ -18,7 +19,11 @@ import {
 } from "./kbPrerenderConfig.mjs";
 import { kbLlmsSection } from "./kbSeo.mjs";
 import { normalizeKbSolution } from "./kbSolutions.mjs";
+import { normalizeKbClause } from "./kbFullText.mjs";
 import { SEAMS_ROW, SOLUTION_ROW, solutionRow } from "./kbSolutions.fixture";
+import { CASE_CLAUSES, CASE_LAW_CLAUSES, kbCasePages, outsideRoot, t as caseT } from "./kbPrerender.cases";
+import BEFORE from "./kbPrerender.before.json";
+import { renderSiteChrome } from "@/ssr/public-pages";
 
 const t = createTranslator(ruLocale as Record<string, string>);
 
@@ -76,25 +81,30 @@ describe("kbDocumentRootHtml", () => {
   it("renders breadcrumb, escaped heading, facts and the full-text note", () => {
     expect(html).toContain("База знаний");
     expect(html).toContain("Своды правил");
-    expect(html).toContain("<h1 class=\"rv-article-title\">СП 71.13330 · Изоляционные &amp; отделочные &lt;покрытия&gt;</h1>");
+    expect(html).toContain('<h1 id="kb-doc-title">СП 71.13330 · Изоляционные &amp; отделочные &lt;покрытия&gt;</h1><p>Свод правил</p>');
     expect(html).toContain("<dt>Для чего</dt><dd>ремонт квартир и домов</dd>");
     expect(html).toContain("<dt>Проверено</dt><dd>13.10.2026</dd>");
     expect(html).toContain("<dt>Источник</dt><dd>Минстрой России, minstroyrf.gov.ru</dd>");
     expect(html).not.toContain("Издатель");
-    expect(html).toContain("Полный текст появится в базе позже.");
+    expect(html).toContain('<p class="kb-note">Полный текст появится в базе позже.</p>');
   });
 
   it("renders source links official first, safe only, opening in a new tab", () => {
-    const links = [...html.matchAll(/<a class="rv-btn[^"]*" href="([^"]+)" target="_blank" rel="noopener noreferrer">([^<]+)<\/a>/g)];
-    expect(links.map((m) => [m[1], m[2]])).toEqual([
-      ["https://minstroyrf.gov.ru/docs/14844/", "Открыть на сайте Минстроя"],
-      ["https://www.consultant.ru/document/x/", "Открыть в КонсультантПлюс"],
+    const links = [
+      ...html.matchAll(
+        /<a href="([^"]+)" target="_blank" rel="noopener noreferrer" class="button (button--\w+) button--responsive"><span class="button-label"><span class="button-readable">([^<]+)<\/span>/g,
+      ),
+    ];
+    expect(links.map((m) => [m[1], m[2], m[3]])).toEqual([
+      ["https://minstroyrf.gov.ru/docs/14844/", "button--primary", "Открыть на сайте Минстроя"],
+      ["https://www.consultant.ru/document/x/", "button--secondary", "Открыть в КонсультантПлюс"],
     ]);
     expect(html).not.toContain("javascript:");
   });
 
-  it("offers guests «Спросить Шурика» leading to sign-up", () => {
-    expect(html).toContain('<a class="rv-btn rv-btn--primary rv-kb-ask" href="/auth/signup">Спросить Шурика</a>');
+  it("offers guests «Спросить Шурика» and «Следить за изменениями», both leading to sign-up", () => {
+    expect(html).toContain('<a href="/auth/signup" class="button button--secondary button--responsive"><span class="button-label"><span class="button-readable">Спросить Шурика</span>');
+    expect(html).toContain('<a href="/auth/signup?next=%2Fbaza%2Fsp-71-13330%2F" class="button button--transparent button--responsive"><span class="button-label"><span class="button-readable">Следить за изменениями</span>');
   });
 });
 
@@ -209,22 +219,27 @@ describe("full text in the static page (docs-library slice 2, step 2.6)", () => 
 
   it("puts every clause with its anchor, the label and the edition line into the HTML", () => {
     const html = kbDocumentRootHtml(FULL, t, { clauses: CLAUSES, spFullText: true });
-    expect(html).toContain('<h2 id="p-4">4 Общие положения</h2>');
-    expect(html).toContain('<p id="p-4-7"><strong>4.7 </strong>Учет работ &lt;ведут&gt; в журнале.</p>');
-    expect(html).toContain('class="rv-kb-label rv-kb-label--checking">Проверяется</span>');
-    expect(html).toContain("Текст 2017 года, без изменений № 1");
+    expect(html).toContain('<div class="kb-text"><h2 id="p-4">4 Общие положения</h2>');
+    expect(html).toContain('<p id="p-4-7"><strong>4.7 </strong>Учет работ &lt;ведут&gt; в журнале.</p></div>');
+    expect(html).toContain('<div class="article-labels"><span class="kb-label kb-label--checking">Проверяется</span><span>Текст 2017 года, без изменений № 1</span></div>');
     expect(html).not.toContain(t("home.knowledgeBase.fullTextLater"));
+    // The reader of tpl-kb-doctext: guest buttons, contents, search; no facts or source buttons.
+    expect(html).toContain('<details class="site-toc kb-toc"><summary>Оглавление</summary><ol><li><a href="#p-4">4 Общие положения</a></li></ol></details>');
+    expect(html).toContain('<input type="search" placeholder="Поиск по документу" aria-label="Поиск по документу">');
+    expect(html).toContain('<a href="/auth/signup" class="button button--primary button--responsive">');
+    expect(html).not.toContain("kb-facts");
   });
 
   it("with the SP switch off renders the slice-1 page: no text, the «later» line", () => {
     const html = kbDocumentRootHtml(FULL, t, { clauses: CLAUSES, spFullText: false });
     expect(html).not.toContain('id="p-4-7"');
-    expect(html).not.toContain("rv-kb-label");
+    expect(html).not.toContain("kb-label");
+    expect(html).not.toContain("kb-toc");
     expect(html).toContain(t("home.knowledgeBase.fullTextLater"));
   });
 
   it("writes no text block for a document without clauses", () => {
-    expect(kbDocumentRootHtml(FULL, t, { clauses: [] })).not.toContain("rv-kb-text");
+    expect(kbDocumentRootHtml(FULL, t, { clauses: [] })).not.toContain("kb-text");
     expect(kbPageHtml(TEMPLATE, FULL, t, [], { clauses: CLAUSES })).toContain('id="p-4-7"');
   });
 });
@@ -248,7 +263,7 @@ describe("«Решения» guest pages (docs-library slice 4, step 4.7)", () =
     ]);
     const folder = pages[0].html;
     expect(folder).toContain('<link rel="canonical" href="https://rovno.ai/baza/resheniya/" />');
-    expect(folder).toContain('<a href="/baza/resheniya/steny-v-sanuzle-pod-plitku/">Стены в санузле под плитку</a>');
+    expect(folder).toContain('<a class="kb-sol" href="/baza/resheniya/steny-v-sanuzle-pod-plitku/"><span class="kb-label kb-label--verified">Проверено 25.10.2026</span><strong>Стены в санузле под плитку</strong>');
     expect(folder).toContain("2 решения");
     expect(folder).toContain('"@type":"CollectionPage"');
   });
@@ -268,7 +283,10 @@ describe("«Решения» guest pages (docs-library slice 4, step 4.7)", () =
     expect(html).toContain('<li data-when="base:gklv zone:wet">Поверхности листов ГКЛВ покрыть гидроизолирующим составом.');
     expect(html).toContain('<li data-when="base:mineral" hidden>Основание из бетона огрунтовать перед облицовкой.');
     expect(html).toContain('<tr data-when="base:gklv"><td>Заход полосы гидроизоляции на листы (рекомендация)</td>');
-    expect(html).toContain('<button type="button" data-option="mineral" aria-pressed="false">Бетон, кирпич, штукатурка</button>');
+    // The head row sits in <tbody>, like the React card: the site draws an article table's <tbody> as its own table.
+    expect(html).toContain('<h2>Числа</h2><table><tbody><tr><th scope="col">');
+    expect(html).not.toContain("<thead>");
+    expect(html).toContain('<button type="button" class="blog-topic" data-option="mineral" aria-pressed="false">Бетон, кирпич, штукатурка</button>');
     // Sections, quotes and clause links, the check line and the guest CTA.
     for (const text of ["Шаги", "Числа", "Что проверить при приёмке", "Где источники расходятся"]) expect(html).toContain(`<h2>${text}</h2>`);
     expect(html).toContain("<summary>СП 163, п. 6.4.2.8</summary>");
@@ -276,7 +294,10 @@ describe("«Решения» guest pages (docs-library slice 4, step 4.7)", () =
     expect(html).toContain('<a href="/baza/sp-163-1325800/#p-6-4-2-8">Открыть пункт в документе</a>');
     expect(html).toContain("Проверено 25.10.2026");
     expect(html).toContain("Сверено с источниками, 25.10.2026");
-    expect(html).toContain('href="/auth/signup">Спросить Шурика</a>');
+    expect(html).toContain('<a href="/auth/signup" class="button button--primary button--responsive"><span class="button-label"><span class="button-readable">Спросить Шурика</span>');
+    expect(html).toContain('<div class="article-labels"><span class="kb-label kb-label--verified">Проверено 25.10.2026</span><span>Документы: СП 163.1325800, СП 71.13330</span></div>');
+    expect(html).toContain('<div class="article-body is-flow kb-solution"><h2>Шаги</h2><ol>');
+    expect(html).toContain('<p class="kb-note">Сверено с источниками, 25.10.2026</p>');
     expect(html).toContain('<script type="application/json" id="__KB_SOLUTION_DATA__">');
   });
 
@@ -316,7 +337,7 @@ describe("«Решения» guest pages (docs-library slice 4, step 4.7)", () =
 
   it("puts the quote of every fact behind a chip into its <details>", () => {
     const html = kbSolutionPages(TEMPLATE, [SEAMS_ROW], t)[1].html;
-    expect(html.match(/<details class="rv-kb-cite">/g)).toHaveLength(1);
+    expect(html.match(/<details class="kb-cite">/g)).toHaveLength(1);
     expect(html).toContain(
       "<summary>СП 71, п. 7.4.13</summary><p>СП 71.13330 · п. 7.4.13</p>" +
         "<blockquote>«…швы должны быть заполнены специальными шовными материалами…»</blockquote>" +
@@ -355,7 +376,7 @@ describe("«Решения» guest pages (docs-library slice 4, step 4.7)", () =
     });
     const card = new DOMParser().parseFromString(kbSolutionPages(TEMPLATE, [row], t)[1].html, "text/html");
     expect(card.querySelector("h1")?.textContent).toBe(evil);
-    expect(card.querySelector(".rv-kb-cite blockquote")?.textContent).toBe(`«…${evil}…»`);
+    expect(card.querySelector(".kb-cite blockquote")?.textContent).toBe(`«…${evil}…»`);
     const data = JSON.parse(card.getElementById("__KB_SOLUTION_DATA__")?.textContent ?? "null");
     expect(data.title).toBe(evil);
   });
@@ -371,22 +392,22 @@ describe("«Что изменилось» for guests (slice 8, step 8.4, frame 5
     const html = kbChangesPageHtml(TEMPLATE, FEED, t, ["/assets/blog.css"]);
     expect(html).toContain('<link rel="canonical" href="https://rovno.ai/baza/izmeneniya/" />');
     expect(html).toContain("<title>Что изменилось в базе знаний — База знаний Ровно</title>");
-    expect(html).toContain(">Что изменилось в базе знаний</h1>");
-    expect(html).toContain('<li><a href="/baza/">База знаний</a></li><li><span aria-current="page">Что изменилось</span></li>');
+    expect(html).toContain('<h1 id="kb-title">Что изменилось в базе знаний</h1>');
+    expect(html).toContain('<li><a href="/baza/">База знаний</a></li><li aria-hidden="true">/</li><li><span aria-current="page">Что изменилось</span></li>');
     expect(html).toContain("Раз в неделю база сверяется с официальными источниками.");
-    expect(html).toContain(">Ноябрь 2026</h2>");
-    expect(html).toContain(">Октябрь 2026</h2>");
+    expect(html).toContain('<h2 class="kb-month">Ноябрь 2026</h2><ul class="kb-list">');
+    expect(html).toContain('<h2 class="kb-month">Октябрь 2026</h2>');
     expect(html).toContain('<a href="/baza/sp-29-13330/">СП 29.13330 · Полы</a>: утверждено Изменение № 5, вступит 01.06.2027');
     expect(html).toContain("Текст пока прежний, у метки значок часов");
-    // Only the date and the note take the grey small `.rv-kb-doc-item span` style; the line is main text.
-    const item = /<li class="rv-kb-doc-item">(.*?)<\/li>/.exec(html)![1];
-    expect(item).toMatch(/^<span>10\.11\.2026<\/span><p class="rv-kb-change-line">.*: утверждено Изменение № 5, вступит 01\.06\.2027<\/p><span>Текст пока прежний/);
+    // The date in <time>, the line as main text, the note muted under it.
+    const item = /<li class="kb-change">(.*?)<\/li>/.exec(html)![1];
+    expect(item).toMatch(/^<time datetime="2026-11-10">10\.11\.2026<\/time><p>.*: утверждено Изменение № 5, вступит 01\.06\.2027<br><span class="kb-note">Текст пока прежний/);
     expect(html).toContain('<a href="/baza/resheniya/poly/">Решение «Полы &lt;в&gt; санузле»</a>');
     expect(html.indexOf("Ноябрь 2026")).toBeLessThan(html.indexOf("Октябрь 2026"));
   });
 
   it("says nothing has changed yet on an empty feed", () => {
-    expect(kbChangesPageHtml(TEMPLATE, [], t)).toContain("Пока ничего не поменялось. Следующая сверка в понедельник.");
+    expect(kbChangesPageHtml(TEMPLATE, [], t)).toContain('<p class="kb-note">Пока ничего не поменялось. Следующая сверка в понедельник.</p>');
   });
 
   it("keeps the slug for itself and goes into the sitemap", () => {
@@ -415,7 +436,7 @@ describe("kbPageHtml for a record about an article (docs-library 9.9)", () => {
     expect(html).toContain('<meta http-equiv="refresh" content="0; url=/baza/nk-rf-146-fz-ch-i-117-fz-ch-ii/#st-220" />');
     expect(html.match(/rel="canonical"/g)).toHaveLength(1);
     expect(html).toContain('<link rel="canonical" href="https://rovno.ai/baza/nk-rf-146-fz-ch-i-117-fz-ch-ii/" />');
-    expect(html).toContain('href="/baza/nk-rf-146-fz-ch-i-117-fz-ch-ii/#st-220">Читать в НК РФ</a>');
+    expect(html).toContain('<p class="kb-note"><a href="/baza/nk-rf-146-fz-ch-i-117-fz-ch-ii/#st-220">Читать в НК РФ</a></p>');
     expect(html).not.toContain("Полный текст появится в базе позже.");
     expect(html).not.toContain("application/ld+json");
   });
@@ -424,5 +445,101 @@ describe("kbPageHtml for a record about an article (docs-library 9.9)", () => {
     const html = kbPageHtml(TEMPLATE, ARTICLE_ROW, t, []);
     expect(html).not.toContain('http-equiv="refresh"');
     expect(html).toContain('<link rel="canonical" href="https://rovno.ai/baza/st-220-nk-rf/" />');
+  });
+});
+
+// Site-redesign 2.9: every static /baza/ page wears the new site (header,
+// footer and closing call to action from React's renderSiteChrome, the body in
+// the mockup's kb-* markup), and nothing a crawler reads besides the markup
+// moved: kbPrerender.before.json is what the code before 2.9 wrote for the same
+// fixture pages outside #root (head, canonical, JSON-LD, inlined data) and as
+// clause text.
+describe("the new site markup on every page kind (site-redesign 2.9)", () => {
+  const chrome = { list: renderSiteChrome("blog-index-shell"), article: renderSiteChrome("article-shell") };
+  const pages = kbCasePages(chrome);
+  const before = BEFORE as Record<string, { outside: string; clauses: string | null }>;
+  const ARTICLE_KINDS = new Set(["doc", "docFull", "docSpOff", "docLaw", "docArticle", "solution", "solutionSecond", "solutionSeams"]);
+
+  it("covers the same page kinds as the snapshot taken before 2.9", () => {
+    expect(Object.keys(pages).sort()).toEqual(Object.keys(before).sort());
+  });
+
+  it.each(Object.keys(before))("%s: .rv-site, the new header and footer, the call to action, no old footer", (kind) => {
+    const html = pages[kind];
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const root = doc.getElementById("root")!;
+    const shell = root.querySelector(".rv-site > .landing-shell")!;
+    expect(shell.classList.contains(ARTICLE_KINDS.has(kind) ? "article-shell" : "blog-index-shell")).toBe(true);
+    expect(html).toContain('class="site-header"');
+    expect(html).toContain('class="landing-footer"');
+    expect(root.querySelectorAll("header.site-header")).toHaveLength(1);
+    expect(root.querySelectorAll("footer.landing-footer")).toHaveLength(1);
+    expect(root.querySelectorAll("main")).toHaveLength(1);
+    expect(root.querySelector("main > section.final-cta:last-child")).not.toBeNull();
+    expect(root.querySelector(ARTICLE_KINDS.has(kind) ? "main.article-main" : "main.blog-index-main")).not.toBeNull();
+    expect(root.querySelector("nav.blog-breadcrumbs li:first-child a")?.getAttribute("href")).toBe("/");
+    expect(html).not.toContain("ИИ-супервайзер стройки");
+    expect(html).not.toContain("rv-landing");
+    expect(html).not.toContain("logo.svg");
+    expect(html).not.toContain("@@rv-site-chrome-body@@");
+  });
+
+  it.each(Object.keys(before))("%s: everything outside #root is byte-identical to before 2.9, for the same css assets", (kind) => {
+    expect(outsideRoot(pages[kind])).toBe(before[kind].outside);
+  });
+
+  it("keeps the full text of every clause and its anchors byte-identical", () => {
+    const full = kbClausesHtml(CASE_CLAUSES.map(normalizeKbClause), caseT);
+    const law = kbClausesHtml(CASE_LAW_CLAUSES.map(normalizeKbClause), caseT);
+    expect(full).toBe(before.docFull.clauses);
+    expect(law).toBe(before.docLaw.clauses);
+    expect(pages.docFull).toContain(`<div class="kb-text">${full}</div>`);
+    expect(pages.docLaw).toContain(`<div class="kb-text">${law}</div>`);
+    for (const anchor of ["p-1", "p-4", "p-4-7", "p-4-8", "pr-a"]) expect(pages.docFull).toContain(`id="${anchor}"`);
+  });
+
+  it("the document of tpl-kb-doctext: labels, buttons, contents with appendices, search, then the text", () => {
+    const doc = new DOMParser().parseFromString(pages.docFull, "text/html");
+    const kbDoc = doc.querySelector("article .kb-doc")!;
+    expect([...kbDoc.children].map((el) => el.className)).toEqual(["kb-actions", "site-toc kb-toc", "kb-search", "kb-text"]);
+    expect([...doc.querySelectorAll(".kb-toc a")].map((a) => a.getAttribute("href"))).toEqual(["#p-1", "#p-4", "#pr-a"]);
+    expect(doc.querySelector(".kb-intro .article-labels .kb-label--checking")?.textContent).toBe("Проверяется");
+    // A law's contents: its chapters (the preamble has a heading too), not its articles.
+    const law = new DOMParser().parseFromString(pages.docLaw, "text/html");
+    expect([...law.querySelectorAll(".kb-toc a")].map((a) => a.getAttribute("href"))).toEqual(["#gl-pre", "#gl-2"]);
+    expect(law.querySelector(".kb-label--verified")?.textContent).toBe("Проверено 17.11.2026");
+  });
+
+  it("the record of tpl-kb-doc: category, facts as dt/dd, the note, source buttons first", () => {
+    const doc = new DOMParser().parseFromString(pages.doc, "text/html");
+    expect(doc.querySelector(".kb-intro p")?.textContent).toBe("Свод правил");
+    expect(doc.querySelector("dl.kb-facts > dt")?.textContent).toBe("Для чего");
+    expect([...doc.querySelectorAll(".kb-actions a .button-readable")].map((el) => el.textContent)).toEqual([
+      "Открыть на сайте Минстроя",
+      "Открыть в КонсультантПлюс",
+      "Спросить Шурика",
+      "Следить за изменениями",
+    ]);
+  });
+
+  it("hub, folder, solutions and changes use tiles, rows, cards and months of the mockup", () => {
+    const parse = (html: string) => new DOMParser().parseFromString(html, "text/html");
+    expect([...parse(pages.index).querySelectorAll(".kb-tiles > a.kb-tile")].map((a) => a.getAttribute("href"))).toEqual([
+      "/baza/resheniya/",
+      "/baza/razdel/sp/",
+      "/baza/razdel/gost/",
+      "/baza/razdel/laws/",
+    ]);
+    expect(parse(pages.folder).querySelectorAll("ul.kb-list > li.kb-row")).toHaveLength(2);
+    expect(parse(pages.folder).querySelector(".kb-row .kb-label--checking")).not.toBeNull();
+    expect(parse(pages.solutions).querySelectorAll(".kb-sol-grid > a.kb-sol")).toHaveLength(3);
+    expect(parse(pages.changes).querySelectorAll("h2.kb-month + ul.kb-list > li.kb-change > time")).toHaveLength(2);
+  });
+
+  it("without the SSR chrome a page still gets its body in a bare .rv-site shell", () => {
+    const bare = kbCasePages(null).docFull;
+    expect(bare).toContain('<div id="root"><div class="rv-site"><div class="landing-shell article-shell" id="top"><main class="article-main"');
+    expect(bare).not.toContain("site-header");
+    expect(outsideRoot(bare)).toBe(before.docFull.outside);
   });
 });

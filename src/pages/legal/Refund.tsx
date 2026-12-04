@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { trackEvent } from "@/lib/analytics";
-import LegalLayout from "./LegalLayout";
+import LegalLayout, { LegalSection } from "./LegalLayout";
 
 // Политика возврата средств.
 //
@@ -9,39 +9,37 @@ import LegalLayout from "./LegalLayout";
 // SaaS на ИП-УСН в РФ, 14 дней + пропорциональный возврат за неиспользованный
 // период. Условия можно скорректировать позднее по результатам юнит-экономики.
 
-const Section = ({ id, title, children }: { id: string; title: string; children: React.ReactNode }) => (
-  <section id={id} className="space-y-2 scroll-mt-24">
-    <h2 className="text-h2 text-foreground">{title}</h2>
-    {children}
-  </section>
-);
-
 export default function Refund() {
   useEffect(() => {
     trackEvent("legal_refund_viewed");
   }, []);
 
   return (
-    <LegalLayout title="Возврат средств" effectiveDate="14 мая 2026 г.">
-      <p className="text-body-sm text-muted-foreground">
-        Настоящая Политика регулирует порядок возврата денежных средств, уплаченных
-        Заказчиком за услуги сервиса «ровно», и является неотъемлемой частью{" "}
-        <Link to="/offer" className="underline hover:text-foreground">
-          Публичной оферты
-        </Link>
-        .
-      </p>
-
-      <Section id="general" title="1. Общие положения">
+    <LegalLayout
+      title="Возврат средств"
+      path="/refund/"
+      effectiveDate="14 мая 2026 г."
+      intro={
+        <>
+          Настоящая Политика регулирует порядок возврата денежных средств, уплаченных
+          Заказчиком за услуги сервиса «ровно», и является неотъемлемой частью{" "}
+          <Link to="/offer">
+            Публичной оферты
+          </Link>
+          .
+        </>
+      }
+    >
+      <LegalSection id="general" title="1. Общие положения">
         <p>
           Услуги сервиса «ровно» оказываются по модели SaaS и являются услугами, не
           имеющими материального воплощения. Возврат денежных средств производится в
           случаях, прямо предусмотренных настоящей Политикой и законодательством
           Российской Федерации.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="cooling-off" title="2. Право на отказ от услуги в течение 14 дней">
+      <LegalSection id="cooling-off" title="2. Право на отказ от услуги в течение 14 дней">
         <p>
           В соответствии со ст. 32 Закона РФ «О защите прав потребителей» Заказчик —
           физическое лицо вправе отказаться от исполнения договора в любое время при
@@ -55,9 +53,9 @@ export default function Refund() {
           Подписки за вычетом стоимости фактически использованной части услуги, исходя
           из календарного числа дней доступа.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="proportional" title="3. Возврат при отказе после 14 дней">
+      <LegalSection id="proportional" title="3. Возврат при отказе после 14 дней">
         <p>
           По истечении 14 дней с момента оплаты Заказчик вправе расторгнуть договор и
           получить возврат уплаченных средств пропорционально неиспользованной части
@@ -70,14 +68,14 @@ export default function Refund() {
           возврат осуществляется на условиях, согласованных сторонами в порядке,
           предусмотренном Гражданским кодексом Российской Федерации.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="non-refundable" title="4. Случаи, когда возврат не производится">
+      <LegalSection id="non-refundable" title="4. Случаи, когда возврат не производится">
         <p>Возврат денежных средств не производится в следующих случаях:</p>
-        <ul className="list-disc pl-6 space-y-1">
+        <ul>
           <li>
             нарушение Заказчиком условий{" "}
-            <Link to="/offer" className="underline hover:text-foreground">
+            <Link to="/offer">
               Публичной оферты
             </Link>
             , повлёкшее блокировку Учётной записи;
@@ -91,14 +89,14 @@ export default function Refund() {
             если иное не указано в условиях соответствующего предложения.
           </li>
         </ul>
-      </Section>
+      </LegalSection>
 
-      <Section id="procedure" title="5. Порядок подачи заявления о возврате">
+      <LegalSection id="procedure" title="5. Порядок подачи заявления о возврате">
         <p>Для возврата средств Заказчику необходимо:</p>
-        <ol className="list-decimal pl-6 space-y-1">
+        <ol>
           <li>
             направить заявление в свободной форме на адрес{" "}
-            <a href="mailto:vlad@rovno.ai" className="underline hover:text-foreground">
+            <a href="mailto:vlad@rovno.ai">
               vlad@rovno.ai
             </a>{" "}
             с указанием ФИО / наименования организации, адреса электронной почты Учётной
@@ -112,9 +110,9 @@ export default function Refund() {
           Исполнитель рассматривает заявление в срок до 10 (десяти) рабочих дней с
           момента его получения и направляет ответ на адрес электронной почты Заказчика.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="timing" title="6. Сроки и способ возврата">
+      <LegalSection id="timing" title="6. Сроки и способ возврата">
         <p>
           В случае положительного решения возврат производится на ту же банковскую
           карту или платёжный реквизит, с которого был произведён исходный платёж, в
@@ -128,25 +126,25 @@ export default function Refund() {
           за исключением случаев, прямо предусмотренных правилами соответствующей
           платёжной системы.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section id="contacts" title="7. Контакты для обращений">
+      <LegalSection id="contacts" title="7. Контакты для обращений">
         <p>
           По вопросам возврата средств обращайтесь по адресу{" "}
-          <a href="mailto:vlad@rovno.ai" className="underline hover:text-foreground">
+          <a href="mailto:vlad@rovno.ai">
             vlad@rovno.ai
           </a>{" "}
           или по телефону{" "}
-          <a href="tel:+79215599969" className="underline hover:text-foreground">
+          <a href="tel:+79215599969">
             +7 (921) 559-99-69
           </a>
           . Подробные контактные данные приведены на странице{" "}
-          <Link to="/contacts" className="underline hover:text-foreground">
+          <Link to="/contacts">
             Контакты
           </Link>
           .
         </p>
-      </Section>
+      </LegalSection>
     </LegalLayout>
   );
 }

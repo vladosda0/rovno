@@ -17,14 +17,18 @@ import { useRuntimeAuth } from "@/hooks/use-runtime-auth";
 import { setKbWatch } from "@/lib/knowledge-base/api";
 import { kbDocPath } from "@/lib/knowledge-base/kbConfig.mjs";
 import { rememberKbPendingWatch } from "@/lib/knowledge-base/kbPendingWatch";
+import { KbSiteButton, KbSiteLabel } from "./KbDocSiteButton";
 
 /** Sign-up, the same target as the guest «Спросить Шурика» (decision D6), back to this page after. */
 const SIGN_UP_PATH = "/auth/signup";
 
 interface KbWatchButtonProps {
   slug: string;
-  /** "app": the product's outline button; "site": the public page's button, sign-up for a guest. */
-  appearance?: "app" | "site";
+  /**
+   * "app": the product's outline button; "article": the public document page in the site look
+   * (site-redesign 2.11), a transparent site button with the rolling label, sign-up for a guest.
+   */
+  appearance?: "app" | "article";
   /** "sm" in a page header, "default" among the document window's footer buttons. */
   size?: "sm" | "default";
 }
@@ -47,15 +51,11 @@ export function KbWatchButton({ slug, appearance = "app", size = "sm" }: KbWatch
   if (auth.status === "loading") return null;
 
   if (!signedIn) {
-    if (appearance !== "site") return null;
+    if (appearance === "app") return null;
+    const to = `${SIGN_UP_PATH}?next=${encodeURIComponent(kbDocPath(slug))}`;
     return (
-      <Link
-        className="rv-btn rv-btn--secondary"
-        to={`${SIGN_UP_PATH}?next=${encodeURIComponent(kbDocPath(slug))}`}
-        onClick={() => rememberKbPendingWatch(slug)}
-      >
-        <Bell className="mr-1.5 h-4 w-4" aria-hidden="true" />
-        {t("home.knowledgeBase.watch.follow")}
+      <Link className="button button--transparent button--responsive" to={to} onClick={() => rememberKbPendingWatch(slug)}>
+        <KbSiteLabel text={t("home.knowledgeBase.watch.follow")} />
       </Link>
     );
   }
@@ -74,10 +74,13 @@ export function KbWatchButton({ slug, appearance = "app", size = "sm" }: KbWatch
   );
   const onClick = () => mutation.mutate(!on);
   const button =
-    appearance === "site" ? (
-      <button type="button" className="rv-btn rv-btn--secondary" onClick={onClick} disabled={busy}>
-        {content}
-      </button>
+    appearance === "article" ? (
+      <KbSiteButton
+        variant="transparent"
+        label={t(on ? "home.knowledgeBase.watch.following" : "home.knowledgeBase.watch.follow")}
+        onClick={onClick}
+        disabled={busy}
+      />
     ) : (
       <Button type="button" size={size} variant="outline" onClick={onClick} disabled={busy}>
         {content}

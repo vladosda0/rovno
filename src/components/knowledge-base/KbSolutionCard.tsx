@@ -7,6 +7,13 @@
 //
 // Every case stays in the DOM: an item outside the chosen case is only hidden,
 // so a guest from search and a crawler see the whole card (frame 6).
+//
+// `variant="site"` draws the public page in the new site look «в виде статьи»
+// (site-redesign 2.11, approved mockup): the title, summary, label and
+// documents as plaques in the article intro, the case toggles as site topics,
+// «Шаги», «Числа», «Что проверить при приёмке» in the article column, and each
+// source as a plaque that unfolds the quote (details.kb-cite). The in-app page
+// keeps the default look.
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -35,7 +42,11 @@ interface KbSolutionCardProps {
   clauseHref: (chip: KbFactChip) => string | null;
   /** Rendered under the label line (the guest page's «Спросить Шурика»). */
   headerExtra?: React.ReactNode;
+  /** "app": the in-app card (default); "site": the whole public article in the new site look. */
+  variant?: "app" | "site";
 }
+
+const SITE_MUTED = "rgb(28 85 171 / 72%)";
 
 const CHOICE_KEY = (slug: string) => `rovno:kb-solution-choice:${slug}`;
 
@@ -93,7 +104,22 @@ function SourceChip({ chip, href }: { chip: KbFactChip; href: string | null }) {
   );
 }
 
-export function KbSolutionCard({ solution, clauseHref, headerExtra }: KbSolutionCardProps) {
+/** Site look: a source as a plaque that unfolds the clause, its quotes and the link (mockup «kb-cite»). */
+function SiteSourceCite({ chip, href }: { chip: KbFactChip; href: string | null }) {
+  const { t } = useTranslation();
+  return (
+    <details className="kb-cite">
+      <summary>{chip.label}</summary>
+      <p>{chip.heading}</p>
+      {chip.quotes.map((quote) => (
+        <blockquote key={quote}>«…{quote}…»</blockquote>
+      ))}
+      {href && <Link to={href}>{t("home.knowledgeBase.solutions.openClause")}</Link>}
+    </details>
+  );
+}
+
+export function KbSolutionCard({ solution, clauseHref, headerExtra, variant = "app" }: KbSolutionCardProps) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [choice, setChoiceState] = useState<KbSolutionChoice>(() => readChoice(solution));
@@ -106,6 +132,120 @@ export function KbSolutionCard({ solution, clauseHref, headerExtra }: KbSolution
     const next = { ...choice, [condition]: option };
     setChoiceState(next);
     saveChoice(solution.slug, next);
+  }
+
+  if (variant === "site") {
+    const cites = (entry: KbSolutionItem) =>
+      kbItemChips(solution, entry).map((chip) => <SiteSourceCite key={chip.key} chip={chip} href={clauseHref(chip)} />);
+    const siteRecommendation = (entry: KbSolutionItem) =>
+      entry.recommendation ? <span style={{ color: SITE_MUTED }}> {t("home.knowledgeBase.solutions.recommendation")}</span> : null;
+    const siteItem = (entry: KbSolutionItem, index: number) => (
+      <li key={index} hidden={!kbItemVisible(entry, choice)} data-kb-item>
+        <span>{entry.text}</span>
+        {siteRecommendation(entry)} {cites(entry)}
+      </li>
+    );
+    return (
+      <article aria-labelledby="kb-sol-title" data-kb-solution={solution.slug}>
+        <header className="article-intro kb-intro">
+          <h1 id="kb-sol-title">{solution.title}</h1>
+          {solution.summary && <p>{solution.summary}</p>}
+          {(checked || solution.recheckSince || documents.length > 0) && (
+            <div className="article-labels">
+              {(checked || solution.recheckSince) && (
+                <KbLabelWindow
+                  appearance="site"
+                  kind={solution.recheckSince ? "checking" : "verified"}
+                  text={
+                    solution.recheckSince
+                      ? t("home.knowledgeBase.label.checking")
+                      : t("home.knowledgeBase.checkedOn", { date: checked })
+                  }
+                  rows={
+                    documents.length > 0
+                      ? [{ key: "documents", label: t("home.knowledgeBase.window.documents"), value: documents.join(", ") }]
+                      : []
+                  }
+                  history={{ kind: "solution", slug: solution.slug }}
+                />
+              )}
+              {documents.length > 0 && <span>{t("home.knowledgeBase.solutions.documents", { list: documents.join(", ") })}</span>}
+            </div>
+          )}
+        </header>
+        <div className="kb-doc">
+          {headerExtra && <div className="kb-actions">{headerExtra}</div>}
+          {solution.conditions.map((c) => (
+            <div key={c.key} className="flex flex-col gap-2">
+              <p id={`kb-cond-${c.key}`} className="kb-note">
+                {c.label}
+              </p>
+              {/* The site's topic pills (blog-topic), pressed for the chosen case; on a phone they scroll sideways. */}
+              <div className="blog-topics" style={{ marginTop: 0 }} role="group" aria-labelledby={`kb-cond-${c.key}`}>
+                {c.options.map((o) => (
+                  <button
+                    key={o.key}
+                    type="button"
+                    className="blog-topic"
+                    aria-pressed={choice[c.key] === o.key}
+                    onClick={() => choose(c.key, o.key)}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="article-body is-flow kb-solution">
+            {solution.steps.length > 0 && (
+              <>
+                <h2>{t("home.knowledgeBase.solutions.steps")}</h2>
+                <ol>{solution.steps.map(siteItem)}</ol>
+              </>
+            )}
+            {solution.divergences.length > 0 && (
+              <>
+                <h2>{t("home.knowledgeBase.solutions.divergences")}</h2>
+                <ul>{solution.divergences.map(siteItem)}</ul>
+              </>
+            )}
+            {solution.numbers.length > 0 && (
+              <>
+                <h2>{t("home.knowledgeBase.solutions.numbers")}</h2>
+                {/* The head row sits in <tbody>: the site draws an article table as a block with a
+                    table-display <tbody>, so a separate <thead> would not line up with the columns. */}
+                <table>
+                  <tbody>
+                    <tr>
+                      <th scope="col">{t("home.knowledgeBase.solutions.numbersWhat")}</th>
+                      <th scope="col">{t("home.knowledgeBase.solutions.numbersValue")}</th>
+                      <th scope="col">{t("home.knowledgeBase.solutions.numbersSource")}</th>
+                    </tr>
+                    {solution.numbers.map((n, index) => (
+                      <tr key={index} hidden={!kbItemVisible(n, choice)} data-kb-item>
+                        <td>
+                          {n.what}
+                          {siteRecommendation(n)}
+                        </td>
+                        <td>{n.value}</td>
+                        <td>{cites(n)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+            {solution.acceptance.length > 0 && (
+              <>
+                <h2>{t("home.knowledgeBase.solutions.acceptance")}</h2>
+                <ul>{solution.acceptance.map(siteItem)}</ul>
+              </>
+            )}
+            <p className="kb-note">{t("home.knowledgeBase.solutions.disclaimer")}</p>
+          </div>
+        </div>
+      </article>
+    );
   }
 
   const chips = (entry: KbSolutionItem) =>

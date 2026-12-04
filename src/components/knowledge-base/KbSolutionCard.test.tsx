@@ -182,3 +182,67 @@ describe("KbSolutionCard", () => {
     expect(item("Поверхности листов ГКЛВ покрыть гидроизолирующим составом.")).not.toBeVisible();
   });
 });
+
+describe("KbSolutionCard, the public page in the site look (site-redesign 2.11)", () => {
+  function renderSite(card = solution) {
+    return render(
+      <MemoryRouter>
+        <KbSolutionCard solution={card} clauseHref={guestHref} variant="site" headerExtra={<a href="/auth/signup">Ask Shurik</a>} />
+      </MemoryRouter>,
+    );
+  }
+
+  it("puts the title, summary, label and documents in the article intro, the sections in the article column", () => {
+    renderSite();
+    const intro = document.querySelector("article header.article-intro.kb-intro") as HTMLElement;
+    expect(within(intro).getByRole("heading", { level: 1, name: "Стены в санузле под плитку" })).toBeInTheDocument();
+    expect(within(intro).getByText("Как подготовить стены ванной или душевой под облицовку плиткой.")).toBeInTheDocument();
+    const label = within(intro).getByRole("button", { name: "Checked 25.10.2026" });
+    expect(label).toHaveClass("kb-label", "kb-label--verified");
+    expect(within(intro).getByText("Documents: СП 163.1325800, СП 71.13330")).toBeInTheDocument();
+    const column = document.querySelector(".kb-doc .article-body.is-flow.kb-solution") as HTMLElement;
+    for (const name of ["Steps", "Where the sources differ", "Numbers", "What to check on acceptance"]) {
+      expect(within(column).getByRole("heading", { level: 2, name })).toBeInTheDocument();
+    }
+    expect(within(column).getByText(/The card retells the codes in its own words/)).toHaveClass("kb-note");
+    expect(screen.getByRole("link", { name: "Ask Shurik" }).closest(".kb-actions")).not.toBeNull();
+    // The head row of «Числа» lines up with the columns (it sits in the table body).
+    expect(within(column).getByRole("columnheader", { name: "Source" }).closest("tbody")).not.toBeNull();
+  });
+
+  it("keeps the label window: details and history", () => {
+    historyRows = [{ occurred_on: "2026-10-25", event: "checked" }];
+    renderSite();
+    fireEvent.click(screen.getByRole("button", { name: "Checked 25.10.2026" }));
+    const win = document.querySelector("[data-kb-window]") as HTMLElement;
+    expect(within(win).getByText("СП 163.1325800, СП 71.13330")).toBeInTheDocument();
+    expect(within(win).getByText("published, checked against the sources")).toBeInTheDocument();
+  });
+
+  it("switches the case with the site topics; every case stays in the page", () => {
+    renderSite();
+    const gklv = screen.getByRole("button", { name: "Гипсокартон ГКЛВ" });
+    expect(gklv).toHaveAttribute("aria-pressed", "true");
+    expect(gklv).toHaveClass("blog-topic");
+    expect(item("Основание из бетона огрунтовать перед облицовкой.")).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Бетон, кирпич, штукатурка" }));
+    expect(screen.getByRole("button", { name: "Бетон, кирпич, штукатурка" })).toHaveAttribute("aria-pressed", "true");
+    expect(item("Основание из бетона огрунтовать перед облицовкой.")).toBeVisible();
+    expect(item("Поверхности листов ГКЛВ покрыть гидроизолирующим составом.")).not.toBeVisible();
+    expect(item("Заход полосы гидроизоляции на листы")).not.toBeVisible();
+    expect(within(item("Под нижнюю направляющую уложить полосу рулонной гидроизоляции.")).getByText("(recommendation)")).toBeInTheDocument();
+  });
+
+  it("cites a clause as a plaque that unfolds the quote and the link to the clause", () => {
+    renderSite();
+    const step = item("Поверхности листов ГКЛВ покрыть гидроизолирующим составом.");
+    const cite = step.querySelector("details.kb-cite") as HTMLDetailsElement;
+    expect(cite.querySelector("summary")).toHaveTextContent("СП 163, п. 6.4.2.8");
+    expect(within(cite).getByText("СП 163.1325800 · п. 6.4.2.8")).toBeInTheDocument();
+    expect(within(cite).getByText("«…должны быть покрыты гидроизолирующим составом…»").tagName).toBe("BLOCKQUOTE");
+    expect(within(cite).getByRole("link", { name: "Open the clause in the document" })).toHaveAttribute(
+      "href",
+      "/baza/sp-163-1325800/#p-6-4-2-8",
+    );
+  });
+});
