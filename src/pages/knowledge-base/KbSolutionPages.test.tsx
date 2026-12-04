@@ -93,6 +93,10 @@ describe("public «Решения» pages", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Solution not found" })).toBeInTheDocument();
     expect(within(screen.getByText(/It may have been removed/)).getByRole("link", { name: "Knowledge base" })).toHaveAttribute("href", "/baza/");
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex, follow");
+    // The trail does not link the list to itself.
+    const crumbs = screen.getByRole("navigation", { name: "Навигационная цепочка" });
+    expect(within(crumbs).queryByRole("link", { name: "Solutions" })).toBeNull();
+    expect(within(crumbs).getByText("Solution not found")).toHaveAttribute("aria-current", "page");
   });
 
   it("shows the card to a guest with the sign-up CTA and chips leading to the guest document page, SP switch off or not", async () => {

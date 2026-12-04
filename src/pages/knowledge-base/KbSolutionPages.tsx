@@ -35,7 +35,10 @@ function useTr() {
 function NotFound({ title, body }: { title: string; body: string }) {
   const t = useTr();
   const location = useLocation();
-  const trail: KbCrumb[] = [...kbSolutionsTrail(t), { name: title, path: location.pathname }];
+  const here = location.pathname.replace(/\/+$/, "");
+  // On the list address itself the trail would otherwise end on «Решения» twice.
+  const base = kbSolutionsTrail(t).filter((crumb) => crumb.path.replace(/\/+$/, "") !== here);
+  const trail: KbCrumb[] = [...base, { name: title, path: location.pathname }];
   return <KbHubNotFound trail={trail} title={title} body={body} indexLabel={t("home.knowledgeBase.title")} />;
 }
 

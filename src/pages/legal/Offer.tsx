@@ -23,6 +23,7 @@ export default function Offer() {
       path="/offer/"
       effectiveDate="5 июня 2026 г."
       contents
+      requisites
       intro={
         <>
           Настоящий документ является официальным предложением (публичной офертой)

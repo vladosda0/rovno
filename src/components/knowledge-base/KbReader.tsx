@@ -554,7 +554,8 @@ export function KbReader({ doc, clauses, source, variant, headerExtra }: KbReade
               </>
             )}
           </details>
-          <label className="kb-search">
+          <div className="kb-search">
+            <label className="kb-search-field">
             <Search className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
             <input
               type="search"
@@ -569,6 +570,7 @@ export function KbReader({ doc, clauses, source, variant, headerExtra }: KbReade
                 }
               }}
             />
+            </label>
             {query.trim().length >= 2 && (
               <>
                 <span className="whitespace-nowrap" style={{ fontSize: 14 }} aria-live="polite">
@@ -599,7 +601,7 @@ export function KbReader({ doc, clauses, source, variant, headerExtra }: KbReade
                 </button>
               </>
             )}
-          </label>
+          </div>
           <div className="kb-text">{clauses.map(siteClause)}</div>
         </div>
       </article>

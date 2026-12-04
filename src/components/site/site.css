@@ -924,6 +924,11 @@ html.lenis,html.lenis body{height:auto}
 .rv-site .blog-breadcrumbs a{opacity:.64}
 @media(hover:hover){.rv-site .blog-breadcrumbs a:hover{opacity:1}}
 .rv-site .legal-date{color:rgb(28 85 171 / 64%)}
+/* The offer's requisites (Vlad 2026-12-04): the old layout's footer, quiet, at the end of the document. */
+.rv-site .legal-requisites{padding-top:24px;border-top:1px solid rgb(28 85 171 / 16%);font:400 14px/20px var(--font-body);color:rgb(28 85 171 / 64%);overflow-wrap:anywhere}
+.rv-site .legal-requisites p{margin:0}
+.rv-site .legal-requisites .legal-requisites-title{margin-bottom:4px;font-weight:600;color:var(--blue)}
+.rv-site .legal-requisites a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 @media(max-width:599px){
   .rv-site .blog-breadcrumbs ol,.rv-site .article-breadcrumbs ol{flex-wrap:wrap;column-gap:12px;row-gap:0}
   .rv-site .blog-breadcrumbs li{white-space:nowrap;min-width:0;max-width:100%}
@@ -1123,10 +1128,13 @@ html.lenis,html.lenis body{height:auto}
 .rv-site details.kb-toc ol{margin-top:12px}
 .rv-site .kb-search{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-radius:12px;background:var(--blue-6);color:rgb(28 85 171 / 64%);transition:box-shadow 150ms cubic-bezier(.23,1,.32,1)}
 .rv-site .kb-search:focus-within{box-shadow:inset 0 0 0 2px var(--blue)}
+.rv-site .kb-search-field{flex:1;min-width:0;display:flex;align-items:center;gap:12px;align-self:stretch;cursor:text}
 .rv-site .kb-search input{flex:1;min-width:0;border:0;background:transparent;font:400 16px/24px var(--font-body);color:var(--blue);outline:none}
 .rv-site .kb-search input::placeholder{color:rgb(28 85 171 / 64%)}
 .rv-site .kb-text{margin-top:16px;display:flex;flex-direction:column;gap:16px;font:400 18px/24px var(--font-body);overflow-wrap:anywhere}
 .rv-site .kb-text p{scroll-margin-top:104px}
+/* Clause headings of the prerendered text read like the reader's, not like a page h2, and land under the sticky header. */
+.rv-site .kb-text h2,.rv-site .kb-text h3{font:inherit;font-weight:700;scroll-margin-top:104px}
 .rv-site .kb-text strong{font-weight:700;display:block;margin:24px 0 4px;font-size:20px;line-height:28px}
 /* A clause number at the start of its paragraph (static HTML) stays inline. */
 .rv-site .kb-text p>strong:first-child{display:inline;margin:0;font-size:inherit;line-height:inherit}

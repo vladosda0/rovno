@@ -34,7 +34,7 @@ import {
   kbFirstText,
 } from "@/lib/knowledge-base/kbSeo.mjs";
 
-/** Sign-up, the same target as the landing and blog CTA for a guest (useLandingCta). */
+/** Sign-up, the same target as the landing and blog CTA for a guest (useSiteCta). */
 const SIGN_UP_PATH = "/auth/signup";
 
 export default function KbDocumentPage() {

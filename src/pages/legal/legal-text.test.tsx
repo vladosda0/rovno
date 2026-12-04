@@ -3,7 +3,8 @@
 // __snapshots__/ were taken from the layout BEFORE the slice (forge/dev @
 // 2e1d60c, LegalLayout on the app's look): title, effective date, intro and
 // every section, whitespace-normalized. Navigation (crumbs, contents, the old
-// row of four documents) is not part of a document's text.
+// row of four documents) and the offer's requisites block (the old layout kept
+// them in its footer) are not part of a document's text.
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -21,7 +22,7 @@ export function documentText(container: HTMLElement): string {
   const doc = container.querySelector<HTMLElement>(".legal-document");
   if (doc) {
     const copy = doc.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll("nav, details.legal-toc-compact").forEach((n) => n.remove());
+    copy.querySelectorAll("nav, details.legal-toc-compact, footer.legal-requisites").forEach((n) => n.remove());
     const title = copy.querySelector(".legal-title-row");
     const head = [norm(title?.querySelector("h1")?.textContent), norm(title?.querySelector(".legal-date")?.textContent)];
     title?.remove();

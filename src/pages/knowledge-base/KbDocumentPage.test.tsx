@@ -150,7 +150,7 @@ describe("KbDocumentPage (/baza/:slug)", () => {
     renderAt("/baza/sp-71-13330/");
     expect(await screen.findByText("Учет работ ведут в журнале.")).toBeInTheDocument();
     expect(fetchKbClauses).toHaveBeenCalledWith("SP-71");
-    expect(screen.getByRole("searchbox", { name: "Search this document" }).closest("label.kb-search")).not.toBeNull();
+    expect(screen.getByRole("searchbox", { name: "Search this document" }).closest(".kb-search label.kb-search-field")).not.toBeNull();
     expect(screen.getAllByText("Being checked").length).toBeGreaterThan(0);
     // The label and the edition are plaques under the title.
     const labels = document.querySelector("header.article-intro .article-labels") as HTMLElement;

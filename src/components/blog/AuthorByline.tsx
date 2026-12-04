@@ -1,7 +1,6 @@
-// Byline pieces shared by the public article page (BlogPostPage) and the
-// draft preview behind a review link (pages/share/ShareBlogDraft). Both render
-// the same article chrome, so the byline lives in one place. The prerenderer
-// (scripts/prerender-blog.mjs) renders it through BlogPostView too.
+// Byline pieces of the draft preview behind a review link
+// (pages/share/ShareBlogDraft). The public article page draws its own byline
+// in BlogPostView.
 
 import {
   isStickerAvatar,

@@ -1,7 +1,6 @@
-// The pure half of BlogShell: the new site header and footer (site-redesign
-// 1.5) around a body that keeps the .rv-landing look until slice 2. Takes the
-// calls to action as a prop, so the build-time renderer (src/ssr/public-pages)
-// can draw it for an anonymous visitor without the auth runtime.
+// The pure half of BlogShell (the draft preview by link, ShareBlogDraft): the
+// new site header and footer around a body in the .rv-landing look. Takes the
+// calls to action as a prop.
 
 import type { ReactNode } from "react";
 import { SiteChrome } from "@/components/site/SiteChrome";

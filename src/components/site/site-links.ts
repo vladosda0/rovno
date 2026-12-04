@@ -1,6 +1,6 @@
 // Where the public site's calls to action lead. The landing is rendered at
 // build time for a visitor who is not signed in; in the browser the page
-// passes the auth-aware start path (useLandingCta).
+// passes the auth-aware start path (useSiteCta).
 export interface SiteCta {
   /** «Начать бесплатно»: /auth/signup, or /home when signed in. */
   readonly startPath: string;

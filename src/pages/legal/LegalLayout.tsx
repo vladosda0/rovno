@@ -4,7 +4,8 @@
 // its right, the intro as a plate, sections in the prototype's 791 px column.
 // The old row of the four documents is gone: they live in the footer and on
 // «Контакты». The full requisites (ОГРНИП, address) live on «Контакты»; the
-// site footer carries the short name and ИНН.
+// site footer carries the short name and ИНН. The offer also carries them at its
+// end (`requisites`, Vlad 2026-12-04), as the old layout's footer did.
 //
 // Long documents (those passing `contents`) get Vlad's direction B of
 // 2026-11-27: on 1280 px and wider a sticky «На этой странице» on the right
@@ -21,6 +22,7 @@ import {
 } from "react";
 import { SitePage, SiteBreadcrumbs } from "@/components/site/SitePage";
 import { useSiteCtaContext } from "@/components/site/site-cta-context";
+import { SITE_REQUISITES } from "@/components/site/site-data";
 
 export interface LegalSectionProps {
   id: string;
@@ -154,7 +156,27 @@ interface LegalLayoutProps {
   contents?: boolean;
   /** Extra class of the document (contacts-document). */
   documentClassName?: string;
+  /** The seller's requisites at the end of the document (the offer). */
+  requisites?: boolean;
   children: ReactNode;
+}
+
+/** The seller's requisites under the offer: not part of the document's text. */
+function LegalRequisites() {
+  return (
+    <footer className="legal-requisites" aria-label="Реквизиты исполнителя">
+      <p className="legal-requisites-title">Исполнитель</p>
+      <p>{SITE_REQUISITES.legalName}</p>
+      <p>
+        ИНН {SITE_REQUISITES.inn} · ОГРНИП {SITE_REQUISITES.ogrnip}
+      </p>
+      <p>Юр. адрес: 188824, Россия, Ленинградская обл., Выборгский р-н, п. Поляны, ул. Харалужная, д. 1</p>
+      <p>
+        Поддержка: <a href={`mailto:${SITE_REQUISITES.email}`}>{SITE_REQUISITES.email}</a> ·{" "}
+        <a href={`tel:${SITE_REQUISITES.telephone}`}>+7 (921) 559-99-69</a>
+      </p>
+    </footer>
+  );
 }
 
 export function LegalLayout({
@@ -164,6 +186,7 @@ export function LegalLayout({
   intro,
   contents = false,
   documentClassName,
+  requisites = false,
   children,
 }: LegalLayoutProps) {
   const cta = useSiteCtaContext();
@@ -202,6 +225,7 @@ export function LegalLayout({
         </details>
       )}
       {children}
+      {requisites && <LegalRequisites />}
     </article>
   );
 
